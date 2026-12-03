@@ -1,0 +1,9 @@
+# 统一换行：Windows 上 core.autocrlf=true 会把 shell 脚本转成 CRLF，
+# 而 CRLF 的 .sh 在 Linux 上执行会直接报 "$'\r': command not found"。
+* text=auto eol=lf
+*.sh text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf
+*.mjs text eol=lf
+*.png binary
+*.jpg binary
