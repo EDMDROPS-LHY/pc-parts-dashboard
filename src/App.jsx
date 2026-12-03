@@ -50,7 +50,11 @@ export default function App() {
     return view.devices.find((row) => row.hasQuote) || view.devices[0] || all[0] || null;
   }, [view, selectedId]);
 
-  const indexSeries = useMemo(() => selectIndexSeries(history, 30), [history]);
+  // 指数是分市场的，迷你趋势也必须跟着市场走（否则切到闲鱼还在画 eBay 的曲线）
+  const indexSeries = useMemo(
+    () => selectIndexSeries(history, 30, view?.activeMarket || ''),
+    [history, view?.activeMarket]
+  );
   const itemSeries = useMemo(
     () =>
       selectItemSeries(history, {
@@ -132,7 +136,7 @@ export default function App() {
           <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-[336px_minmax(0,1fr)_336px]">
             {/* 左：指数大卡 + 涨跌榜 */}
             <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
-              <IndexCard index={view?.index} series={indexSeries} />
+              <IndexCard index={view?.index} series={indexSeries} marketLabel={view?.market?.label || ''} />
               <MoversBoard
                 movers={view?.movers}
                 selectedId={selectedRow?.id || ''}

@@ -13,10 +13,10 @@
  *
  * 额度预算（每次运行）：
  *   /v1/usage            0 次
- *   /v1/price-index      1 次
- *   /v1/prices 批量       4 次（33 个 id / 每批 10 个）
+ *   /v1/price-index      3 次（闲鱼 / eBay / 日亚各一次，指数是「分市场」的，混用会串味）
+ *   /v1/prices 批量       4 次（32 个 id / 每批 10 个）
  *   /v1/prices/{id}/history  N 次（仅 --history-limit=N 时，默认 0）
- * 每 6 小时一次 → 一天 4 轮 × 5 次 = 20 次，稳稳落在 50 次/天以内。
+ * 每 6 小时一次 → 一天 4 轮 × 7 次 = 28 次，落在 50 次/天以内（留 22 次给手动补抓）。
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -205,18 +205,29 @@ async function callApi(apiPath, options) {
 /**
  * 查今日额度（不消耗额度），仅用于日志与降级判断。
  * 失败不阻断主流程 —— 额度查询是「锦上添花」，不该因为它整体失败。
+ *
+ * 注意字段名：接口返回的是 used_today / daily_limit（snake_case，且没有 remaining），
+ * 这里统一收敛成 used / limit / remaining 再往下传，避免页面与日志各读各的。
+ *
  * @param {string} key
- * @returns {Promise<object|null>}
+ * @returns {Promise<{used: number|null, limit: number|null, remaining: number|null, resetAt: string, plan: string}|null>}
  */
 async function fetchUsage(key) {
   try {
-    const usage = await callApi('/usage', { key });
+    const raw = await callApi('/usage', { key });
+    const used = num(raw?.used_today ?? raw?.used);
+    const limit = num(raw?.daily_limit ?? raw?.limit);
+    const remaining = used === null || limit === null ? null : Math.max(0, limit - used);
+    const resetAt = typeof raw?.reset_at === 'string' ? raw.reset_at : '';
     console.log(
-      `额度：已用 ${usage?.used ?? '?'} / ${usage?.limit ?? '?'}，剩余 ${usage?.remaining ?? '?'}，重置 ${
-        usage?.resets_at ?? usage?.reset_at ?? 'UTC 0 点'
-      }`
+      `额度：已用 ${used ?? '?'} / ${limit ?? '?'}，剩余 ${remaining ?? '?'}，重置 ${resetAt || 'UTC 0 点'}（${
+        raw?.plan || '未知套餐'
+      }）`
     );
-    return usage;
+    if (remaining !== null && remaining < 12) {
+      console.warn('  ! 今日额度偏低，本轮抓完可能只剩个位数；建议先别手动重跑。');
+    }
+    return { used, limit, remaining, resetAt, plan: typeof raw?.plan === 'string' ? raw.plan : '' };
   } catch (error) {
     console.warn(`  ! 额度查询失败（不影响抓取）：${error.message}`);
     return null;
@@ -224,33 +235,58 @@ async function fetchUsage(key) {
 }
 
 /**
- * 抓取价格指数。
+ * 抓取**单个市场**的 GPU 价格指数。
+ *
+ * 接口返回的是 { market, currency, updated_at, indices: [
+ *   {id:'gpu', value, change_24h, change_7d, change_30d, members}, {id:'gpu-low'|'gpu-mid'|'gpu-high'…} ] }，
+ * 指数本身**按市场分别计算**（闲鱼 104.82 / eBay 116.64 / 日亚 114.23，同一天三套值），
+ * 所以必须一个市场一次请求，不能只抓默认的 eBay 再给三个 Tab 共用。
+ *
  * @param {string} key
+ * @param {string} market
  * @returns {Promise<object|null>}
  */
-async function fetchIndex(key) {
+async function fetchIndexForMarket(key, market) {
   try {
-    const payload = await callApi('/price-index', { key });
-    // 兼容两种可能的包裹形状：直接给值 / 包一层 data
-    const source = payload?.index && typeof payload.index === 'object' ? payload.index : payload?.data ?? payload;
-    const value = num(source?.value);
+    const payload = await callApi(`/price-index?market=${encodeURIComponent(market)}`, { key });
+    const indices = Array.isArray(payload?.indices) ? payload.indices : [];
+    // 总指数 id 恒为 'gpu'；取不到就退化为第一条，绝不因为上游改名就整卡空着
+    const total = indices.find((row) => row?.id === 'gpu') || indices[0] || null;
+    const value = num(total?.value);
     if (value === null) {
-      console.warn('  ! price-index 未返回可用的 value，指数卡将显示为空');
+      console.warn(`  ! ${market} 的 price-index 没有可用 value，该市场指数卡留空`);
       return null;
     }
     return {
       value,
-      base: num(source?.base) ?? 100,
-      devices: num(source?.devices) ?? num(source?.device_count),
-      change24h: num(source?.change_24h) ?? num(source?.change24h),
-      change7d: num(source?.change_7d) ?? num(source?.change7d),
-      change30d: num(source?.change_30d) ?? num(source?.change30d),
-      asOf: typeof source?.as_of === 'string' ? source.as_of : new Date().toISOString(),
+      base: 100, // 接口约定：首次观测日指数 = 100，响应里不再重复给 base
+      devices: num(total?.members),
+      change24h: num(total?.change_24h),
+      change7d: num(total?.change_7d),
+      change30d: num(total?.change_30d),
+      currency: typeof payload?.currency === 'string' ? payload.currency : MARKET_META[market]?.currency || '',
+      asOf: typeof payload?.updated_at === 'string' ? payload.updated_at : new Date().toISOString(),
     };
   } catch (error) {
-    console.warn(`  ! price-index 抓取失败：${error.message}`);
+    console.warn(`  ! ${market} 的 price-index 抓取失败：${error.message}`);
     return null;
   }
+}
+
+/**
+ * 抓取三个市场的指数。任何一个市场失败都只丢它自己，不影响另外两个。
+ * @param {string} key
+ * @returns {Promise<{byMarket: Record<string, object>, credits: number}>}
+ */
+async function fetchIndexes(key) {
+  const byMarket = {};
+  let credits = 0;
+  for (const market of MARKET_IDS) {
+    credits += 1; // 无论成功失败都发了一次请求
+    const index = await fetchIndexForMarket(key, market);
+    if (index) byMarket[market] = index;
+  }
+  return { byMarket, credits };
 }
 
 /**
@@ -307,11 +343,35 @@ function cleanItem(raw) {
 }
 
 /**
+ * 从 404 的响应体里挖出接口明确点名的未知 id。
+ *
+ * 接口返回形如 {"error":{"code":"unknown_id","message":"…","unknown":["rx-9070"]}}。
+ * 直接读这个数组，比「二分拆批直到找出坏 id」便宜得多：
+ * 10 个 id 里混 1 个坏 id，二分要额外发 4 次请求，读数组只要 1 次。
+ *
+ * @param {unknown} body
+ * @returns {string[]}
+ */
+function parseUnknownIds(body) {
+  if (typeof body !== 'string' || !body.trim()) return [];
+  try {
+    const payload = JSON.parse(body);
+    const list = payload?.error?.unknown ?? payload?.unknown;
+    return Array.isArray(list) ? list.filter((id) => typeof id === 'string' && id) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 已被接口判定为不存在的 id（本进程内记住，后续批次不再白试） */
+const badIds = new Set();
+
+/**
  * 抓取一批 id 的报价（一次最多 10 个 id）。
  *
- * 404 的处理：批量接口只要命中一个未知 id 就可能整批 404，直接放弃会连带丢掉
- * 同批其余 9 个正常型号。所以这里按二分递归拆批，把坏 id 逐步隔离出来，
- * 代价最多是 log2(10) 级别的额外请求，但保住了绝大部分数据。
+ * 404 的处理：批量接口只要命中一个未知 id 就会整批 404，直接放弃会连带丢掉
+ * 同批其余 9 个正常型号。所以先按响应体里的 unknown 精确剔除、只重试一次；
+ * 响应体解析不出来时才退回二分拆批（旧策略，最多 log2(10) 级额外请求）。
  *
  * @param {string[]} ids
  * @param {{key: string, market: string, depth?: number}} options
@@ -319,8 +379,14 @@ function cleanItem(raw) {
  */
 async function fetchBatch(ids, options) {
   const depth = options.depth ?? 0;
+  const pending = ids.filter((id) => !badIds.has(id));
+  if (pending.length === 0) return [];
+  if (pending.length !== ids.length) {
+    console.warn(`  ! 跳过已知无效 id：${ids.filter((id) => badIds.has(id)).join(', ')}`);
+  }
+
   const query = new URLSearchParams({
-    ids: ids.join(','),
+    ids: pending.join(','),
     market: options.market,
     lang: 'zh',
   });
@@ -330,16 +396,25 @@ async function fetchBatch(ids, options) {
     const items = Array.isArray(payload?.items) ? payload.items : [];
     return items.map(cleanItem).filter(Boolean);
   } catch (error) {
-    if (error?.status === 404 && ids.length > 1 && depth < 3) {
-      console.warn(`  ! 批量请求命中未知 id，拆分重试（${ids.length} 个 id 拆两半）`);
-      const mid = Math.ceil(ids.length / 2);
+    if (error?.status === 404 && pending.length > 1 && depth < 4) {
+      const unknown = parseUnknownIds(error.body).filter((id) => pending.includes(id));
+      if (unknown.length > 0 && unknown.length < pending.length) {
+        unknown.forEach((id) => badIds.add(id));
+        console.warn(`  ! 接口点名未知 id：${unknown.join(', ')}（从本批剔除后重试，不拆批）`);
+        return fetchBatch(
+          pending.filter((id) => !unknown.includes(id)),
+          { ...options, depth: depth + 1 }
+        );
+      }
+      console.warn(`  ! 批量请求命中未知 id 且响应未点名，拆分重试（${pending.length} 个 id 拆两半）`);
+      const mid = Math.ceil(pending.length / 2);
       const [left, right] = await Promise.all([
-        fetchBatch(ids.slice(0, mid), { ...options, depth: depth + 1 }),
-        fetchBatch(ids.slice(mid), { ...options, depth: depth + 1 }),
+        fetchBatch(pending.slice(0, mid), { ...options, depth: depth + 1 }),
+        fetchBatch(pending.slice(mid), { ...options, depth: depth + 1 }),
       ]);
       return [...left, ...right];
     }
-    console.warn(`  ! 跳过 ${ids.join(', ')}：${error.message}`);
+    console.warn(`  ! 跳过 ${pending.join(', ')}：${error.message}`);
     return [];
   }
 }
@@ -393,12 +468,16 @@ function printPlan() {
   const batches = chunkIds(ALL_IDS, BATCH_SIZE);
   console.log('[dry-run] 未发出任何请求，以下是将要请求的内容：');
   console.log(`  1. GET ${API_BASE}/usage                                  （额度查询，0 次消耗）`);
-  console.log(`  2. GET ${API_BASE}/price-index                            （1 次）`);
+  MARKET_IDS.forEach((market, index) => {
+    console.log(`  ${index + 2}. GET ${API_BASE}/price-index?market=${market}            （1 次，${MARKET_META[market].label}指数）`);
+  });
   batches.forEach((batch, index) => {
     const query = new URLSearchParams({ ids: batch.join(','), market: args.market, lang: 'zh' });
-    console.log(`  ${index + 3}. GET ${API_BASE}/prices?${query.toString()}  （1 次，${batch.length} 个 id）`);
+    console.log(`  ${index + 2 + MARKET_IDS.length}. GET ${API_BASE}/prices?${query.toString()}  （1 次，${batch.length} 个 id）`);
   });
-  console.log(`  共 ${ALL_IDS.length} 个 id（GPU ${GPU_IDS.length} 个），预计消耗 ${2 + batches.length} 次额度`);
+  console.log(
+    `  共 ${ALL_IDS.length} 个 id（GPU ${GPU_IDS.length} 个），预计消耗 ${MARKET_IDS.length + batches.length} 次额度`
+  );
   if (args.historyLimit > 0) {
     const targets = GPU_IDS.slice(0, args.historyLimit);
     console.log(`  额外：${targets.length} 个 history 请求（每个 id 1 次）→ ${targets.map((id) => `/prices/${id}/history`).join(', ')}`);
@@ -434,7 +513,7 @@ async function main() {
 
   const startedAt = new Date();
   const usage = await fetchUsage(key);
-  const index = await fetchIndex(key);
+  const { byMarket: indexByMarket } = await fetchIndexes(key);
 
   console.log(`抓取 ${ALL_IDS.length} 个型号的报价…`);
   const batches = chunkIds(ALL_IDS, BATCH_SIZE);
@@ -464,6 +543,11 @@ async function main() {
   }));
 
   const anyStale = items.some((item) => item.quotes.some((quote) => quote.stale === true));
+
+  // 抓完再查一次额度（0 次消耗）：快照里写的「剩余」要包含本轮消耗，
+  // 拿开跑前的数字会让页面上的额度永远偏乐观一轮。
+  const usageAfter = await fetchUsage(key);
+  const usageFinal = usageAfter || usage;
   const generatedAt = new Date().toISOString();
 
   const doc = {
@@ -474,16 +558,17 @@ async function main() {
       api: API_BASE,
       note: '在售要价的中位数（非成交价），数据取自 eBay 美国 / 闲鱼 / 日本亚马逊',
     },
-    index,
+    index: Object.keys(indexByMarket).length > 0 ? { byMarket: indexByMarket } : null,
     markets,
     items,
-    usage: usage
-      ? { used: num(usage.used), limit: num(usage.limit), remaining: num(usage.remaining) }
+    usage: usageFinal
+      ? { used: usageFinal.used, limit: usageFinal.limit, remaining: usageFinal.remaining }
       : null,
     stale: anyStale,
     notes: [
       'median/q1/q3 为该市场在售要价的分位数，change_24h 为小数（0.03 = +3%）',
       'status: ok 表示有报价；no_quote / not_collected / market_disabled 表示该市场本次没有可用报价',
+      'index.byMarket 是按市场分别计算的 GPU 加权指数（首次观测 = 100），三个市场不可混用',
       `抓取耗时 ${Math.round((Date.now() - startedAt.getTime()) / 1000)}s，型号 ${items.length} 个，可用报价 ${countUsableQuotes(
         { items }
       )} 条`,

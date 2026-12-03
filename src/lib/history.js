@@ -89,10 +89,14 @@ export function normalizeHistory(raw) {
 
   const indexPoints = Array.isArray(raw.indexPoints)
     ? raw.indexPoints
-        .map((row) => ({
-          date: utcDateKey(row?.date),
-          value: toNumber(row?.value),
-        }))
+        .map((row) => {
+          const date = utcDateKey(row?.date);
+          const value = toNumber(row?.value);
+          const market = typeof row?.market === 'string' ? row.market : '';
+          // 只有分市场的点才带 market 字段：扁平点保持 {date, value} 的旧形状，
+          // 免得老快照 / 示例数据的历史文件被无意义地改写。
+          return market ? { date, value, market } : { date, value };
+        })
         .filter((row) => row.date && row.value !== null)
     : [];
 
@@ -135,15 +139,48 @@ function toQuoteArray(quotes) {
 }
 
 /**
+ * 从快照里抽出指数点（按市场分开存）。
+ *
+ * 指数是**分市场**的（闲鱼 / eBay / 日亚 各一套值），所以历史点带 market 字段；
+ * 老快照 / 示例数据是扁平的 `index.value`，此时写一条不带 market 的点，
+ * 读取时对所有市场都可见（见 selectIndexSeries 的兼容分支）。
+ *
+ * @param {unknown} doc
+ * @param {string} date
+ * @returns {{indexPoints: object[], indexPoint: object|null}}
+ */
+function collectIndexPoints(doc, date) {
+  const rows = [];
+  const byMarket = doc?.index?.byMarket;
+  if (byMarket && typeof byMarket === 'object' && !Array.isArray(byMarket)) {
+    Object.entries(byMarket).forEach(([market, entry]) => {
+      const value = toNumber(entry?.value);
+      if (!market || value === null) return;
+      rows.push({ date, market, value });
+    });
+  }
+
+  if (rows.length === 0) {
+    const flatValue = toNumber(doc?.index?.value);
+    if (flatValue !== null) rows.push({ date, value: flatValue });
+  }
+
+  // indexPoint 是历史遗留的「单点」出口（脚本日志与老测试在用），
+  // 取闲鱼优先、否则第一条，保持行为稳定。
+  const indexPoint = rows.find((row) => row.market === 'xianyu') || rows[0] || null;
+  return { indexPoints: rows, indexPoint };
+}
+
+/**
  * 从一份 prices.json 快照里抽出「今天要追加的历史点」。
  * 只收 status === 'ok' 且有中位价的报价：no_quote / not_collected 写进去会在趋势图上
  * 造出假的断崖（0 元），那比缺数据更误导人。
  * @param {unknown} doc prices.json 内容
- * @returns {{date: string, points: object[], indexPoint: object|null}}
+ * @returns {{date: string, points: object[], indexPoint: object|null, indexPoints: object[]}}
  */
 export function collectSnapshotPoints(doc) {
   const date = utcDateKey(doc?.generatedAt);
-  if (!date) return { date: '', points: [], indexPoint: null };
+  if (!date) return { date: '', points: [], indexPoint: null, indexPoints: [] };
 
   const items = Array.isArray(doc?.items) ? doc.items : [];
   const points = [];
@@ -169,16 +206,7 @@ export function collectSnapshotPoints(doc) {
     });
   });
 
-  const indexValue = toNumber(doc?.index?.value);
-  const indexPoint =
-    indexValue === null
-      ? null
-      : {
-          date,
-          value: indexValue,
-        };
-
-  return { date, points, indexPoint };
+  return { date, points, ...collectIndexPoints(doc, date) };
 }
 
 /**
@@ -227,14 +255,17 @@ export function mergeHistoryWithPoints(existing, incomingPoints, incomingIndexPo
   const mergedPoints = Array.from(pointMap.values());
 
   const indexMap = new Map();
+  // 指数点的主键是「日期 + 市场」：同一天三个市场各有一条，只按日期做键会互相覆盖
+  const indexKeyOf = (date, market) => `${date}|${market || ''}`;
   previous.indexPoints.forEach((row) => {
-    indexMap.set(row.date, row);
+    indexMap.set(indexKeyOf(row.date, row.market), row);
   });
   (Array.isArray(incomingIndexPoints) ? incomingIndexPoints : []).forEach((row) => {
     const date = utcDateKey(row?.date);
     const value = toNumber(row?.value);
+    const market = typeof row?.market === 'string' ? row.market : '';
     if (!date || value === null) return;
-    indexMap.set(date, { date, value });
+    indexMap.set(indexKeyOf(date, market), market ? { date, market, value } : { date, value });
   });
   const mergedIndex = Array.from(indexMap.values());
 
@@ -262,7 +293,12 @@ export function mergeHistoryWithPoints(existing, incomingPoints, incomingIndexPo
 
   const indexPoints = mergedIndex
     .filter((row) => keep(row.date))
-    .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
+    .sort((left, right) => {
+      if (left.date !== right.date) return left.date < right.date ? -1 : 1;
+      const leftMarket = left.market || '';
+      const rightMarket = right.market || '';
+      return leftMarket < rightMarket ? -1 : leftMarket > rightMarket ? 1 : 0;
+    });
 
   const updatedAt =
     typeof options.updatedAt === 'string' && options.updatedAt
@@ -280,8 +316,8 @@ export function mergeHistoryWithPoints(existing, incomingPoints, incomingIndexPo
  * @returns {{version: number, updatedAt: string, indexPoints: object[], points: object[]}}
  */
 export function mergeHistory(existing, doc, options = {}) {
-  const { points, indexPoint } = collectSnapshotPoints(doc);
-  return mergeHistoryWithPoints(existing, points, indexPoint ? [indexPoint] : [], {
+  const { points, indexPoints } = collectSnapshotPoints(doc);
+  return mergeHistoryWithPoints(existing, points, indexPoints, {
     ...options,
     updatedAt:
       options.updatedAt || (typeof doc?.generatedAt === 'string' ? doc.generatedAt : undefined),
@@ -340,13 +376,25 @@ export function selectItemSeries(history, params = {}) {
 
 /**
  * 取价格指数的趋势序列（首页迷你图用）。
+ *
+ * 指数是分市场的，所以按市场过滤：优先取该市场的点，取不到（老数据 / 示例数据
+ * 只有扁平点）再退回不带 market 的点。不传 market 时保持旧行为（全部点）。
+ *
  * @param {unknown} history
  * @param {number} [days] 默认 30 天
+ * @param {string} [market] 当前市场（'xianyu' / 'ebay' / 'amazon_jp'）
  * @returns {{date: string, value: number}[]}
  */
-export function selectIndexSeries(history, days = 30) {
+export function selectIndexSeries(history, days = 30, market = '') {
   const clean = normalizeHistory(history);
-  const rows = clean.indexPoints
+  const wantMarket = typeof market === 'string' ? market.trim() : '';
+  const scoped = wantMarket
+    ? clean.indexPoints.filter((row) => row.market === wantMarket)
+    : clean.indexPoints;
+  const fallback = wantMarket
+    ? clean.indexPoints.filter((row) => !row.market)
+    : [];
+  const rows = (scoped.length > 0 ? scoped : fallback)
     .slice()
     .sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
   if (rows.length === 0) return [];

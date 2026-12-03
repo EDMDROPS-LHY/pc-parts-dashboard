@@ -126,13 +126,48 @@ describe('collectSnapshotPoints 从快照抽历史点', () => {
   });
 
   it('缺 generatedAt 时返回空结果（不写脏日期）', () => {
-    expect(collectSnapshotPoints({ items: [] })).toEqual({ date: '', points: [], indexPoint: null });
+    expect(collectSnapshotPoints({ items: [] })).toEqual({
+      date: '',
+      points: [],
+      indexPoint: null,
+      indexPoints: [],
+    });
     expect(collectSnapshotPoints(null).points).toEqual([]);
   });
 
   it('指数点单独抽取', () => {
     const result = collectSnapshotPoints(snapshot('2025-01-10T00:00:00.000Z', [], { value: 116.6 }));
     expect(result.indexPoint).toEqual({ date: '2025-01-10', value: 116.6 });
+    expect(result.indexPoints).toEqual([{ date: '2025-01-10', value: 116.6 }]);
+  });
+
+  it('分市场指数按市场各抽一条，indexPoint 优先闲鱼', () => {
+    const result = collectSnapshotPoints({
+      generatedAt: '2025-01-10T00:00:00.000Z',
+      items: [],
+      index: {
+        byMarket: {
+          xianyu: { value: 104.82 },
+          ebay: { value: 116.64 },
+          amazon_jp: { value: 114.23 },
+        },
+      },
+    });
+    expect(result.indexPoints).toEqual([
+      { date: '2025-01-10', market: 'xianyu', value: 104.82 },
+      { date: '2025-01-10', market: 'ebay', value: 116.64 },
+      { date: '2025-01-10', market: 'amazon_jp', value: 114.23 },
+    ]);
+    expect(result.indexPoint).toEqual({ date: '2025-01-10', market: 'xianyu', value: 104.82 });
+  });
+
+  it('分市场指数全部为空时退回扁平 index.value', () => {
+    const result = collectSnapshotPoints({
+      generatedAt: '2025-01-10T00:00:00.000Z',
+      items: [],
+      index: { byMarket: { xianyu: { value: null } }, value: 110 },
+    });
+    expect(result.indexPoints).toEqual([{ date: '2025-01-10', value: 110 }]);
   });
 });
 
@@ -249,6 +284,23 @@ describe('mergeHistory 合并与幂等', () => {
     const history = mergeHistory(mergeHistory(null, first), second);
     expect(history.indexPoints).toEqual([{ date: '2025-01-10', value: 116.6 }]);
   });
+
+  it('同一天三个市场的指数互不覆盖', () => {
+    const day = (values) => ({
+      generatedAt: '2025-01-10T00:00:00Z',
+      items: [],
+      index: { byMarket: Object.fromEntries(Object.entries(values).map(([market, value]) => [market, { value }])) },
+    });
+    const first = mergeHistory(null, day({ xianyu: 104.82, ebay: 116.64, amazon_jp: 114.23 }));
+    expect(first.indexPoints).toHaveLength(3);
+    // 同日重跑只更新数值，不新增行；市场顺序按字母稳定排序
+    const second = mergeHistory(first, day({ xianyu: 105.1, ebay: 117.2, amazon_jp: 114.9 }));
+    expect(second.indexPoints).toEqual([
+      { date: '2025-01-10', market: 'amazon_jp', value: 114.9 },
+      { date: '2025-01-10', market: 'ebay', value: 117.2 },
+      { date: '2025-01-10', market: 'xianyu', value: 105.1 },
+    ]);
+  });
 });
 
 describe('mergeHistoryWithPoints 补抓 API 历史', () => {
@@ -360,5 +412,33 @@ describe('selectIndexSeries 指数迷你图', () => {
   it('空历史返回空数组', () => {
     expect(selectIndexSeries(null)).toEqual([]);
     expect(selectIndexSeries({ indexPoints: [] })).toEqual([]);
+  });
+
+  it('按市场取序列，互不串味', () => {
+    const multi = {
+      indexPoints: [
+        { date: '2025-01-01', market: 'xianyu', value: 104 },
+        { date: '2025-01-01', market: 'ebay', value: 116 },
+        { date: '2025-01-02', market: 'xianyu', value: 105 },
+        { date: '2025-01-02', market: 'ebay', value: 117 },
+      ],
+      points: [],
+    };
+    expect(selectIndexSeries(multi, 30, 'xianyu')).toEqual([
+      { date: '2025-01-01', value: 104 },
+      { date: '2025-01-02', value: 105 },
+    ]);
+    expect(selectIndexSeries(multi, 30, 'ebay').map((point) => point.value)).toEqual([116, 117]);
+  });
+
+  it('该市场还没累积点时退回扁平点（兼容示例数据）', () => {
+    const mixed = {
+      indexPoints: [
+        { date: '2025-01-01', value: 100 },
+        { date: '2025-01-02', value: 101 },
+      ],
+      points: [],
+    };
+    expect(selectIndexSeries(mixed, 30, 'amazon_jp')).toHaveLength(2);
   });
 });

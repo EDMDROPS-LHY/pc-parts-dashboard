@@ -453,6 +453,31 @@ describe('buildView 视图模型', () => {
     expect(view.generatedAt).toBe('');
   });
 
+  it('分市场指数：切市场就换一套指数，不与扁平值混用', () => {
+    const doc = {
+      ...RAW_DOC,
+      index: {
+        byMarket: {
+          xianyu: { value: 104.82, devices: 55, change_24h: 0.004 },
+          ebay: { value: 116.64, devices: 50, change_24h: -0.0103 },
+          amazon_jp: { value: 114.23, devices: 36, change_24h: 0.002 },
+        },
+      },
+    };
+    expect(buildView(doc, 'xianyu').index).toMatchObject({ value: 104.82, devices: 55 });
+    expect(buildView(doc, 'ebay').index).toMatchObject({ value: 116.64, devices: 50 });
+    expect(buildView(doc, 'amazon_jp').index.value).toBe(114.23);
+  });
+
+  it('分市场指数缺少当前市场时退回扁平 index（示例数据不会空白）', () => {
+    const doc = {
+      ...RAW_DOC,
+      index: { byMarket: { ebay: { value: 116.64 } }, value: 110.5 },
+    };
+    expect(buildView(doc, 'xianyu').index.value).toBe(110.5);
+    expect(buildView(doc, 'ebay').index.value).toBe(116.64);
+  });
+
   it('空数据不抛异常，hasQuote 为 false', () => {
     expect(() => buildView(null, 'ebay')).not.toThrow();
     const view = buildView(null, 'ebay');

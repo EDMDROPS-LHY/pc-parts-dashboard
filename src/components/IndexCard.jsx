@@ -11,9 +11,10 @@ import { changeArrow, changeClass, formatMonthDay, formatPercent, toNumber } fro
  * @param {{
  *   index: {value: number|null, base: number|null, devices: number|null, change24h: number|null, change7d: number|null, change30d: number|null, asOf: string},
  *   series: {date: string, value: number}[],
+ *   marketLabel?: string,
  * }} props
  */
-export default function IndexCard({ index, series }) {
+export default function IndexCard({ index, series, marketLabel = '' }) {
   const points = Array.isArray(series) ? series : [];
   const value = toNumber(index?.value);
   const base = toNumber(index?.base);
@@ -82,7 +83,9 @@ export default function IndexCard({ index, series }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="panel-title">GPU 价格指数</h2>
-          <p className="panel-hint">VRAMGlass 加权指数</p>
+          <p className="panel-hint">
+            VRAMGlass 加权指数{marketLabel ? ` · ${marketLabel}` : ''}
+          </p>
         </div>
         <span className="chip">基准 100</span>
       </div>

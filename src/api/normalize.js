@@ -150,6 +150,48 @@ export function normalizeItem(raw) {
 }
 
 /**
+ * 归一化指数（单个市场的一张卡）。
+ * @param {unknown} raw
+ * @returns {{value: number|null, base: number|null, devices: number|null, change24h: number|null, change7d: number|null, change30d: number|null, currency: string, asOf: string}}
+ */
+function normalizeIndexEntry(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  return {
+    value: toNumber(source.value),
+    base: toNumber(source.base),
+    devices: toNumber(source.devices),
+    change24h: toNumber(source.change24h ?? source.change_24h),
+    change7d: toNumber(source.change7d ?? source.change_7d),
+    change30d: toNumber(source.change30d ?? source.change_30d),
+    currency: typeof source.currency === 'string' ? source.currency : '',
+    asOf: typeof source.asOf === 'string' ? source.asOf : typeof source.as_of === 'string' ? source.as_of : '',
+  };
+}
+
+/**
+ * 指数按市场分别归一化。
+ *
+ * 为什么不是一张卡：VRAMGlass 的 GPU 指数是**分市场**算的（同一天闲鱼 104.82 /
+ * eBay 116.64 / 日亚 114.23），一张卡给三个 Tab 共用，切到闲鱼却显示 eBay 的指数
+ * 属于数据串味，比没有更糟。这里保留 byMarket，由 buildView 按当前市场取。
+ *
+ * @param {unknown} index prices.json 的 index 字段
+ * @returns {{flat: object, byMarket: Record<string, object>}}
+ */
+export function normalizeIndex(index) {
+  const source = index && typeof index === 'object' ? index : {};
+  const byMarket = {};
+  if (source.byMarket && typeof source.byMarket === 'object' && !Array.isArray(source.byMarket)) {
+    Object.entries(source.byMarket).forEach(([market, entry]) => {
+      const normalized = normalizeIndexEntry(entry);
+      if (normalized.value !== null) byMarket[market] = normalized;
+    });
+  }
+  // 老快照 / 示例数据是扁平结构（index.value），继续支持，作为所有市场的兜底
+  return { flat: normalizeIndexEntry(source), byMarket };
+}
+
+/**
  * 归一化整份快照。
  * @param {unknown} doc
  * @returns {object}
@@ -157,6 +199,7 @@ export function normalizeItem(raw) {
 export function normalizeDoc(doc) {
   const source = doc && typeof doc === 'object' ? doc : {};
   const items = Array.isArray(source.items) ? source.items.map(normalizeItem).filter((item) => item.id) : [];
+  const index = normalizeIndex(source.index);
 
   return {
     generatedAt: typeof source.generatedAt === 'string' ? source.generatedAt : '',
@@ -164,15 +207,8 @@ export function normalizeDoc(doc) {
       name: typeof source.source?.name === 'string' ? source.source.name : 'VRAMGlass',
       url: typeof source.source?.url === 'string' ? source.source.url : 'https://vramglass.com',
     },
-    index: {
-      value: toNumber(source.index?.value),
-      base: toNumber(source.index?.base),
-      devices: toNumber(source.index?.devices),
-      change24h: toNumber(source.index?.change24h ?? source.index?.change_24h),
-      change7d: toNumber(source.index?.change7d ?? source.index?.change_7d),
-      change30d: toNumber(source.index?.change30d ?? source.index?.change_30d),
-      asOf: typeof source.index?.asOf === 'string' ? source.index.asOf : '',
-    },
+    index: index.flat,
+    indexByMarket: index.byMarket,
     stale: source.stale === true,
     items,
   };
@@ -399,7 +435,9 @@ export function buildView(doc, market = DEFAULT_MARKET) {
     generatedAt: normalized.generatedAt,
     stale: normalized.stale,
     source: normalized.source,
-    index: normalized.index,
+    // 当前市场有独立指数就用它；没有（老快照 / 示例数据）才退回扁平 index
+    index: normalized.indexByMarket[activeMarket] || normalized.index,
+    indexByMarket: normalized.indexByMarket,
     markets: MARKETS.map((entry) => ({
       ...entry,
       // 该市场在快照里是否有任何报价（Tab 上做个小圆点提示，避免用户点进去才发现是空的）

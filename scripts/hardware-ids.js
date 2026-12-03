@@ -29,7 +29,6 @@ export const GPU_IDS = [
   'rtx-3080-10gb',
   'rtx-3060-12gb',
   'rx-9070-xt',
-  'rx-9070',
   'rx-9060-xt-16gb',
   'rx-7900-xtx',
   'rx-7900-xt',
@@ -79,7 +78,8 @@ export const ID_HINTS = {
   'rtx-3080-10gb': { name: 'GeForce RTX 3080 10GB', brand: 'NVIDIA', memoryGb: 10, memoryType: 'GDDR6X', bandwidthGbs: 760 },
   'rtx-3060-12gb': { name: 'GeForce RTX 3060 12GB', brand: 'NVIDIA', memoryGb: 12, memoryType: 'GDDR6', bandwidthGbs: 360 },
   'rx-9070-xt': { name: 'Radeon RX 9070 XT', brand: 'AMD', memoryGb: 16, memoryType: 'GDDR6', bandwidthGbs: 645 },
-  'rx-9070': { name: 'Radeon RX 9070', brand: 'AMD', memoryGb: 16, memoryType: 'GDDR6', bandwidthGbs: 645 },
+  // 注意：VRAMGlass 只跟踪 RX 9070 XT，非 XT 的 rx-9070 不存在（/v1/hardware?q=9070 仅返回 XT），
+  // 写进来会让整批 10 个 id 一起 404，再靠二分拆批补回来 —— 白烧 5 次额度。
   'rx-9060-xt-16gb': { name: 'Radeon RX 9060 XT 16GB', brand: 'AMD', memoryGb: 16, memoryType: 'GDDR6', bandwidthGbs: 322 },
   'rx-7900-xtx': { name: 'Radeon RX 7900 XTX', brand: 'AMD', memoryGb: 24, memoryType: 'GDDR6', bandwidthGbs: 960 },
   'rx-7900-xt': { name: 'Radeon RX 7900 XT', brand: 'AMD', memoryGb: 20, memoryType: 'GDDR6', bandwidthGbs: 800 },
