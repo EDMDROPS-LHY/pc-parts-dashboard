@@ -157,6 +157,17 @@ npm run build
 grep -q '/pc/assets/' dist/index.html || die "dist/index.html 里没有 /pc/ 前缀（找不到 /pc/assets/），
        多半是 vite.config.js 的 base 被改错（应为 base: '/pc/'）。
        继续部署会把坏包发上线（首页能开、所有静态资源 404），已中止，远端未做任何改动。"
+
+# 部署前的第二道门禁：dist/data 里至少要有一个价格快照文件。
+# 判断是「任一存在」而不是「必须有 prices.json」，因为两种合法状态都会只有 sample：
+#   1) 还没接 VRAMGLASS_KEY（只用示例数据展示）
+#   2) 已接 key 但 data/history.json 仍是 0 点，sync-data.mjs 不会产出 public/data/history.json
+# 两个都不在的话，线上页面只剩一条硬错误条，白白发一版空壳，不如现在就停。
+if [[ ! -f dist/data/prices.json && ! -f dist/data/sample-prices.json ]]; then
+  die "dist/data/ 下既没有 prices.json 也没有 sample-prices.json，
+       站点将没有任何价格数据（页面只能显示一条「价格数据加载失败」的硬错误条）。
+       请先跑一次 GitHub Actions 抓取，或确认 public/data/sample-prices.json 还在。已中止，远端未做任何改动。"
+fi
 ok "本地构建完成"
 
 # ---- 4. 打包 ---------------------------------------------------------------
@@ -228,11 +239,28 @@ else
 fi
 
 # ---- 7. 自检：/pc/ 是否可达（不改 nginx，只报告）---------------------------
+# DATA_CHECK_FAILED=1 时只标红提示，不改退出码：文件已经上传并切换完成，
+# 把它当「部署失败」会让人误以为要重传，实际上是 nginx 少了一段配置。
+DATA_CHECK_FAILED=0
+REMOTE_BASE="http://127.0.0.1"
+
+# 远端文件是否存在（ssh 的退出码就是远端 test 的退出码）
+remote_file_exists() {
+  remote_exec "test -f '$1'" >/dev/null 2>&1
+}
+
+# 取远端某个 JSON 的前若干字节并去掉所有空白，用于判断「到底是不是 JSON」
+# 用 head -c 16 而不是 head -c 1：文件开头可能带 BOM/换行/缩进，
+# 只取 1 个字节会把合法的 JSON 误判成 HTML。
+# 第二个 tr 去掉 UTF-8 BOM（EF BB BF）—— BOM 不算 [:space:]，不清掉会误报。
+read_json_head() {
+  remote_exec "curl -s --max-time 5 '${REMOTE_BASE}/pc/data/$1' | head -c 16 | tr -d '[:space:]' | tr -d '\357\273\277'" 2>/dev/null || true
+}
+
 log "自检 /pc/ 是否可访问…"
 if remote_exec "command -v curl >/dev/null 2>&1"; then
-  PC_CODE="$(remote_exec "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/pc/ || true")"
-  ROOT_CODE="$(remote_exec "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/ || true")"
-  DATA_CODE="$(remote_exec "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/pc/data/sample-prices.json || true")"
+  PC_CODE="$(remote_exec "curl -s -o /dev/null -w '%{http_code}' ${REMOTE_BASE}/pc/ || true")"
+  ROOT_CODE="$(remote_exec "curl -s -o /dev/null -w '%{http_code}' ${REMOTE_BASE}/ || true")"
 
   if [[ "${PC_CODE}" == "200" ]]; then
     ok "/pc/ 返回 200"
@@ -241,7 +269,25 @@ if remote_exec "command -v curl >/dev/null 2>&1"; then
     echo "       请按 deploy/nginx.conf 顶部的「操作步骤」把 ## BEGIN pc-parts ## 段合并进现有 server 块，"
     echo "       然后 sudo nginx -t && sudo systemctl reload nginx"
   fi
-  [[ "${DATA_CODE}" == "200" ]] || warn "/pc/data/sample-prices.json 返回 ${DATA_CODE}（静态数据不可达，页面会走错误兜底）"
+
+  # 内容断言：/pc/data/*.json 必须真的是 JSON。
+  # 如果 nginx 漏了 location ^~ /pc/data/ 段，请求会被 location ^~ /pc/ 的
+  # SPA 回退接住，返回 200 + index.html —— 状态码自检看不出来，只能看内容。
+  for DATA_FILE in prices.json sample-prices.json; do
+    if remote_file_exists "${REMOTE_DIR}/data/${DATA_FILE}"; then
+      HEAD_TEXT="$(read_json_head "${DATA_FILE}")"
+      if [[ "${HEAD_TEXT:0:1}" == '{' ]]; then
+        ok "/pc/data/${DATA_FILE} 返回 JSON"
+      else
+        DATA_CHECK_FAILED=1
+        warn "/pc/data/${DATA_FILE} 的首字符不是 {（实际开头：\"${HEAD_TEXT:0:16}\"）"
+        echo "       /pc/data/ 可能被 SPA 回退成了 HTML：检查 nginx 是否漏了 location ^~ /pc/data/ 段"
+      fi
+    else
+      warn "远端没有 ${DATA_FILE}（本次未部署该文件，跳过内容校验）"
+    fi
+  done
+
   if [[ "${ROOT_CODE}" == "200" ]]; then
     ok "天气站 / 仍返回 200（未受影响）"
   else
@@ -255,5 +301,15 @@ fi
 rm -f "${PROJECT_DIR}/${ARCHIVE}"
 
 ok "部署完成：http://${REMOTE_HOST}/pc/"
-echo "回滚命令（如需）：ssh ${TARGET} \"sudo rm -rf '${REMOTE_DIR}' && sudo mv '${REMOTE_DIR}.bak' '${REMOTE_DIR}'\""
+
+# 数据路径异常单独输出：上传与原子切换都成功了，别让人以为要重新部署
+if (( DATA_CHECK_FAILED )); then
+  printf '\033[31m[DATA]\033[0m %s\n' "注意：文件上传与原子切换已成功（上面的「部署完成」是真的），但 /pc/data/ 的内容校验未通过 —— 价格 JSON 拿到的不是 JSON。"
+  echo "       现象：页面能打开，数据区只会显示硬错误条或示例数据兜底。"
+  echo "       修复：检查 nginx 是否漏了 location ^~ /pc/data/ 段（见 deploy/nginx.conf），"
+  echo "             然后 sudo nginx -t && sudo systemctl reload nginx —— 不需要重新部署。"
+  echo "       自检命令：curl -s http://127.0.0.1/pc/data/sample-prices.json | head -c 60"
+else
+  echo "回滚命令（如需）：ssh ${TARGET} \"sudo rm -rf '${REMOTE_DIR}' && sudo mv '${REMOTE_DIR}.bak' '${REMOTE_DIR}'\""
+fi
 echo "提示：如果打不开，先确认云厂商安全组/防火墙已放行 80 端口，再确认 nginx 是否 reload 过。"
