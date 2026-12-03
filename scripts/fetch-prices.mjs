@@ -30,11 +30,9 @@ import { countUsableQuotes, isValidSnapshot } from '../src/api/validate.js';
 const API_BASE = process.env.VRAMGLASS_API_BASE || 'https://api.vramglass.com/v1';
 const PROJECT_ROOT = process.cwd();
 const PRICES_FILE = path.join(PROJECT_ROOT, 'public', 'data', 'prices.json');
+// 唯一真源。public/data/history.json 是构建产物：由 scripts/sync-data.mjs 在
+// dev/build 时复制过去（且被 .gitignore 忽略），这里不要直接写它。
 const HISTORY_FILE = path.join(PROJECT_ROOT, 'data', 'history.json');
-// data/history.json 是唯一真源（长期累积、可回溯），但前端读的是 public/data/history.json
-// —— 那个文件会被 vite 原样拷进 dist/data/。两份都写，否则 CI 每轮只更新根目录那份，
-// 线上趋势图会一直停在最后一次手工同步的时间点上（不会报错，只会静默不动）。
-const HISTORY_MIRROR = path.join(PROJECT_ROOT, 'public', 'data', 'history.json');
 
 /** 市场元信息（写进快照，前端据此渲染 Tab 与货币） */
 const MARKET_META = {
@@ -611,7 +609,6 @@ async function main() {
 
   await writeJson(PRICES_FILE, doc);
   await writeJson(HISTORY_FILE, history);
-  await writeJson(HISTORY_MIRROR, history);
 
   console.log('');
   console.log(`[ OK ] 写入 ${path.relative(PROJECT_ROOT, PRICES_FILE)}：${items.length} 个型号，快照时间 ${generatedAt}`);

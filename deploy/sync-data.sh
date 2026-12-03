@@ -235,6 +235,19 @@ json.load(open(sys.argv[1], encoding="utf-8"))' "$file" >/dev/null 2>&1
   [ "$first" = '{' ] && [ "$last" = '}' ]
 }
 
+# 仓库里各文件的真实位置。
+# prices.json / components.json 由 Actions 直接写到 public/data/（前端优先读那里，也进版本库）；
+# 但 history.json 不一样：唯一真源在**仓库根目录** data/history.json，
+# public/data/history.json 只是 scripts/sync-data.mjs 构建时复制出来的产物，且被 .gitignore 忽略。
+# 早期这里统一拼 /public/data/，导致 history 每轮都 404、走到「允许 404 就跳过」的分支 ——
+# 日志只有一行 SKIP，线上趋势图看起来一直正常，实际永远停在最后一次手工部署的那一刻。
+raw_path() {
+  case "$1" in
+    history.json) echo 'data/history.json' ;;
+    *) echo "public/data/$1" ;;
+  esac
+}
+
 # 同步单个文件。
 # 参数 1：文件名（prices.json / components.json / history.json）
 # 参数 2：是否允许 404（1 = 允许，用于 history 与 components —— 它们可能「尚未生成」）
@@ -242,7 +255,7 @@ json.load(open(sys.argv[1], encoding="utf-8"))' "$file" >/dev/null 2>&1
 sync_file() {
   local name="$1"
   local allow_404="$2"
-  local url="${RAW_BASE}/public/data/${name}"
+  local url="${RAW_BASE}/$(raw_path "$name")"
   local tmp="${DATA_DIR}/.${name}.tmp"
   local code bytes
 

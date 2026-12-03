@@ -66,15 +66,13 @@ jobs:
         run: |
           test -s public/data/prices.json || { echo "::error::public/data/prices.json 不存在或为空"; exit 1; }
           node -e "const d=require('./public/data/prices.json'); if(!Array.isArray(d.items)||d.items.length===0){console.error('::error::prices.json 没有 items');process.exit(1)} console.log('快照型号数：', d.items.length)"
-          # 根目录那份是累积真源，public 那份是前端实际读的。两份必须一致，
-          # 否则说明某一处写入失败，先红掉比让线上趋势图静默停更好。
-          diff -q data/history.json public/data/history.json || { echo "::error::data/history.json 与 public/data/history.json 不一致"; exit 1; }
 
       - name: 提交并推送
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/prices.json data/history.json public/data/history.json
+          # history.json 在仓库根目录（唯一真源）；public/data/history.json 是构建产物且被 gitignore，不能提交
+          git add public/data/prices.json data/history.json
           if git diff --staged --quiet; then
             echo "数据无变化，跳过提交"
             exit 0
