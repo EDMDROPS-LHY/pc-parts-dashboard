@@ -13,7 +13,10 @@
     "test:coverage": "vitest run --coverage",
     "fetch:prices": "node scripts/fetch-prices.mjs",
     "fetch:prices:dry": "node scripts/fetch-prices.mjs --dry-run",
-    "sample": "node scripts/make-sample.mjs",
+    "fetch:components": "node scripts/fetch-components.mjs",
+    "fetch:components:dry": "node scripts/fetch-components.mjs --dry-run",
+    "sample": "node scripts/make-sample.mjs && node scripts/make-sample-components.mjs",
+    "sample:components": "node scripts/make-sample-components.mjs",
     "sync:data": "node scripts/sync-data.mjs"
   },
   "dependencies": {

@@ -19,9 +19,11 @@ public/data/history.json
 .idea/
 .DS_Store
 
-# 注意：以下两个文件需要进版本库（Actions 会提交它们），不要忽略
-#   public/data/prices.json   —— Actions 抓取产物，前端优先读它
-#   data/history.json         —— 累积历史（唯一的真相来源）
-# 下面两个是仓库自带的示例数据，同样要进版本库
+# 注意：以下文件需要进版本库（Actions 会提交它们），不要忽略
+#   public/data/prices.json      —— 显卡/内存抓取产物，前端优先读它
+#   public/data/components.json  —— 全品类配件抓取产物（每 12 小时）
+#   data/history.json            —— 累积历史（唯一的真相来源）
+# 下面三个是仓库自带的示例数据，同样要进版本库
 #   public/data/sample-prices.json
 #   public/data/sample-history.json
+#   public/data/sample-components.json

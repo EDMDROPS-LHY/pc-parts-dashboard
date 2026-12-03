@@ -1,0 +1,2419 @@
+{
+  "_note": "示例数据，非真实行情",
+  "generatedAt": "2025-01-10T06:00:00.000Z",
+  "source": {
+    "name": "PCPartPicker",
+    "via": "api.sh",
+    "url": "https://pcpartpicker.com",
+    "region": "us",
+    "currency": "USD"
+  },
+  "note": "美国零售价（最低价），非中国行情，不含运费税费",
+  "usage": {
+    "requests": 10,
+    "creditsUsed": 10
+  },
+  "failedCategories": [],
+  "categories": [
+    {
+      "key": "cpu",
+      "name": "CPU",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "核心数",
+        "基础频率",
+        "加速频率",
+        "TDP"
+      ],
+      "total": 13,
+      "count": 13,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "ryzen-7-7800x3d",
+          "name": "AMD Ryzen 7 7800X3D",
+          "url": "https://pcpartpicker.com/product/ryzen-7-7800x3d/",
+          "image": "",
+          "price": 349,
+          "prevPrice": 399,
+          "change": -0.1253,
+          "rating": 4.8,
+          "ratingCount": 1420,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "8",
+            "基础频率": "4.2 GHz",
+            "加速频率": "5.0 GHz",
+            "TDP": "120 W"
+          }
+        },
+        {
+          "id": "core-i5-14600k",
+          "name": "Intel Core i5-14600K",
+          "url": "https://pcpartpicker.com/product/core-i5-14600k/",
+          "image": "",
+          "price": 219,
+          "prevPrice": 209,
+          "change": 0.0478,
+          "rating": 4.7,
+          "ratingCount": 1200,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "14",
+            "基础频率": "3.5 GHz",
+            "加速频率": "5.3 GHz",
+            "TDP": "125 W"
+          }
+        },
+        {
+          "id": "core-i7-14700k",
+          "name": "Intel Core i7-14700K",
+          "url": "https://pcpartpicker.com/product/core-i7-14700k/",
+          "image": "",
+          "price": 359,
+          "prevPrice": 379,
+          "change": -0.0528,
+          "rating": 4.7,
+          "ratingCount": 980,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "20",
+            "基础频率": "3.4 GHz",
+            "加速频率": "5.6 GHz",
+            "TDP": "125 W"
+          }
+        },
+        {
+          "id": "core-i9-14900k",
+          "name": "Intel Core i9-14900K",
+          "url": "https://pcpartpicker.com/product/core-i9-14900k/",
+          "image": "",
+          "price": 549,
+          "prevPrice": 529,
+          "change": 0.0378,
+          "rating": 4.6,
+          "ratingCount": 870,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "24",
+            "基础频率": "3.2 GHz",
+            "加速频率": "6.0 GHz",
+            "TDP": "125 W"
+          }
+        },
+        {
+          "id": "ryzen-5-7600",
+          "name": "AMD Ryzen 5 7600",
+          "url": "https://pcpartpicker.com/product/ryzen-5-7600/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 199,
+          "change": -0.0503,
+          "rating": 4.6,
+          "ratingCount": 720,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "6",
+            "基础频率": "3.8 GHz",
+            "加速频率": "5.1 GHz",
+            "TDP": "65 W"
+          }
+        },
+        {
+          "id": "ryzen-9-7950x",
+          "name": "AMD Ryzen 9 7950X",
+          "url": "https://pcpartpicker.com/product/ryzen-9-7950x/",
+          "image": "",
+          "price": 499,
+          "prevPrice": 515,
+          "change": -0.0311,
+          "rating": 4.8,
+          "ratingCount": 610,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "16",
+            "基础频率": "4.5 GHz",
+            "加速频率": "5.7 GHz",
+            "TDP": "170 W"
+          }
+        },
+        {
+          "id": "ryzen-7-9800x3d",
+          "name": "AMD Ryzen 7 9800X3D",
+          "url": "https://pcpartpicker.com/product/ryzen-7-9800x3d/",
+          "image": "",
+          "price": 444,
+          "prevPrice": 479,
+          "change": -0.0731,
+          "rating": 4.9,
+          "ratingCount": 512,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "8",
+            "基础频率": "4.7 GHz",
+            "加速频率": "5.2 GHz",
+            "TDP": "120 W"
+          }
+        },
+        {
+          "id": "ryzen-5-9600x",
+          "name": "AMD Ryzen 5 9600X",
+          "url": "https://pcpartpicker.com/product/ryzen-5-9600x/",
+          "image": "",
+          "price": 279,
+          "prevPrice": 249,
+          "change": 0.1205,
+          "rating": 4.7,
+          "ratingCount": 386,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "6",
+            "基础频率": "3.9 GHz",
+            "加速频率": "5.4 GHz",
+            "TDP": "65 W"
+          }
+        },
+        {
+          "id": "ryzen-5-5500",
+          "name": "AMD Ryzen 5 5500",
+          "url": "https://pcpartpicker.com/product/ryzen-5-5500/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 92,
+          "change": -0.0326,
+          "rating": 4.5,
+          "ratingCount": 240,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "6",
+            "基础频率": "3.6 GHz",
+            "加速频率": "4.2 GHz",
+            "TDP": "65 W"
+          }
+        },
+        {
+          "id": "core-ultra-7-265k",
+          "name": "Intel Core Ultra 7 265K",
+          "url": "https://pcpartpicker.com/product/core-ultra-7-265k/",
+          "image": "",
+          "price": 289,
+          "prevPrice": 299,
+          "change": -0.0334,
+          "rating": 4.6,
+          "ratingCount": 240,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "20",
+            "基础频率": "3.9 GHz",
+            "加速频率": "5.5 GHz",
+            "TDP": "125 W"
+          }
+        },
+        {
+          "id": "ryzen-9-9950x3d",
+          "name": "AMD Ryzen 9 9950X3D",
+          "url": "https://pcpartpicker.com/product/ryzen-9-9950x3d/",
+          "image": "",
+          "price": 699,
+          "prevPrice": 729,
+          "change": -0.0412,
+          "rating": 4.8,
+          "ratingCount": 214,
+          "brand": "AMD",
+          "specs": {
+            "核心数": "16",
+            "基础频率": "4.3 GHz",
+            "加速频率": "5.7 GHz",
+            "TDP": "170 W"
+          }
+        },
+        {
+          "id": "core-ultra-9-285k",
+          "name": "Intel Core Ultra 9 285K",
+          "url": "https://pcpartpicker.com/product/core-ultra-9-285k/",
+          "image": "",
+          "price": 589,
+          "prevPrice": 599,
+          "change": -0.0167,
+          "rating": 4.7,
+          "ratingCount": 160,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "24",
+            "基础频率": "3.7 GHz",
+            "加速频率": "5.7 GHz",
+            "TDP": "125 W"
+          }
+        },
+        {
+          "id": "core-i5-12400f",
+          "name": "Intel Core i5-12400F",
+          "url": "https://pcpartpicker.com/product/core-i5-12400f/",
+          "image": "",
+          "price": null,
+          "prevPrice": 109,
+          "change": null,
+          "rating": 4.6,
+          "ratingCount": 1500,
+          "brand": "Intel",
+          "specs": {
+            "核心数": "6",
+            "基础频率": "2.5 GHz",
+            "加速频率": "4.4 GHz",
+            "TDP": "65 W"
+          }
+        }
+      ]
+    },
+    {
+      "key": "motherboard",
+      "name": "主板",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "芯片组",
+        "插槽",
+        "板型",
+        "内存类型"
+      ],
+      "total": 13,
+      "count": 13,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "mag-b650-tomahawk",
+          "name": "MSI MAG B650 Tomahawk WiFi",
+          "url": "https://pcpartpicker.com/product/mag-b650-tomahawk/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 189,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 860,
+          "brand": "MSI",
+          "specs": {
+            "芯片组": "B650",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "tuf-b550-plus",
+          "name": "ASUS TUF Gaming B550-PLUS",
+          "url": "https://pcpartpicker.com/product/tuf-b550-plus/",
+          "image": "",
+          "price": 119,
+          "prevPrice": null,
+          "change": null,
+          "rating": 4.5,
+          "ratingCount": 700,
+          "brand": "ASUS",
+          "specs": {
+            "芯片组": "B550",
+            "插槽": "AM4",
+            "板型": "ATX",
+            "内存类型": "DDR4"
+          }
+        },
+        {
+          "id": "b650-aorus-elite-ax",
+          "name": "Gigabyte B650 AORUS Elite AX",
+          "url": "https://pcpartpicker.com/product/b650-aorus-elite-ax/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 185,
+          "change": -0.0324,
+          "rating": 4.5,
+          "ratingCount": 510,
+          "brand": "Gigabyte",
+          "specs": {
+            "芯片组": "B650",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "rog-strix-b650e-f",
+          "name": "ASUS ROG Strix B650E-F Gaming WiFi",
+          "url": "https://pcpartpicker.com/product/rog-strix-b650e-f/",
+          "image": "",
+          "price": 259,
+          "prevPrice": 269,
+          "change": -0.0372,
+          "rating": 4.6,
+          "ratingCount": 420,
+          "brand": "ASUS",
+          "specs": {
+            "芯片组": "B650E",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "pro-z790-a",
+          "name": "MSI PRO Z790-A WiFi",
+          "url": "https://pcpartpicker.com/product/pro-z790-a/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 199,
+          "change": -0.0503,
+          "rating": 4.4,
+          "ratingCount": 340,
+          "brand": "MSI",
+          "specs": {
+            "芯片组": "Z790",
+            "插槽": "LGA 1700",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "b650m-pro-rs",
+          "name": "ASRock B650M Pro RS",
+          "url": "https://pcpartpicker.com/product/b650m-pro-rs/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 135,
+          "change": -0.0444,
+          "rating": 4.4,
+          "ratingCount": 300,
+          "brand": "ASRock",
+          "specs": {
+            "芯片组": "B650",
+            "插槽": "AM5",
+            "板型": "Micro ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "z790-aorus-elite-ax",
+          "name": "Gigabyte Z790 AORUS Elite AX",
+          "url": "https://pcpartpicker.com/product/z790-aorus-elite-ax/",
+          "image": "",
+          "price": 229,
+          "prevPrice": 239,
+          "change": -0.0418,
+          "rating": 4.5,
+          "ratingCount": 260,
+          "brand": "Gigabyte",
+          "specs": {
+            "芯片组": "Z790",
+            "插槽": "LGA 1700",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "rog-strix-z790-e",
+          "name": "ASUS ROG Strix Z790-E Gaming WiFi",
+          "url": "https://pcpartpicker.com/product/rog-strix-z790-e/",
+          "image": "",
+          "price": 389,
+          "prevPrice": 399,
+          "change": -0.0251,
+          "rating": 4.6,
+          "ratingCount": 210,
+          "brand": "ASUS",
+          "specs": {
+            "芯片组": "Z790",
+            "插槽": "LGA 1700",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "b760m-pro-rs",
+          "name": "ASRock B760M Pro RS",
+          "url": "https://pcpartpicker.com/product/b760m-pro-rs/",
+          "image": "",
+          "price": 109,
+          "prevPrice": 115,
+          "change": -0.0522,
+          "rating": 4.3,
+          "ratingCount": 190,
+          "brand": "ASRock",
+          "specs": {
+            "芯片组": "B760",
+            "插槽": "LGA 1700",
+            "板型": "Micro ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "prime-b760m-a",
+          "name": "ASUS PRIME B760M-A AX",
+          "url": "https://pcpartpicker.com/product/prime-b760m-a/",
+          "image": "",
+          "price": 139,
+          "prevPrice": 145,
+          "change": -0.0414,
+          "rating": 4.2,
+          "ratingCount": 150,
+          "brand": "ASUS",
+          "specs": {
+            "芯片组": "B760",
+            "插槽": "LGA 1700",
+            "板型": "Micro ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "tuf-x870-plus",
+          "name": "ASUS TUF Gaming X870-PLUS WiFi",
+          "url": "https://pcpartpicker.com/product/tuf-x870-plus/",
+          "image": "",
+          "price": 279,
+          "prevPrice": 289,
+          "change": -0.0346,
+          "rating": 4.5,
+          "ratingCount": 120,
+          "brand": "ASUS",
+          "specs": {
+            "芯片组": "X870",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "mpg-x870e-carbon",
+          "name": "MSI MPG X870E Carbon WiFi",
+          "url": "https://pcpartpicker.com/product/mpg-x870e-carbon/",
+          "image": "",
+          "price": 449,
+          "prevPrice": 479,
+          "change": -0.0626,
+          "rating": 4.6,
+          "ratingCount": 90,
+          "brand": "MSI",
+          "specs": {
+            "芯片组": "X870E",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        },
+        {
+          "id": "n7-b650e",
+          "name": "NZXT N7 B650E",
+          "url": "https://pcpartpicker.com/product/n7-b650e/",
+          "image": "",
+          "price": 289,
+          "prevPrice": 299,
+          "change": -0.0334,
+          "rating": 4.4,
+          "ratingCount": 80,
+          "brand": "NZXT",
+          "specs": {
+            "芯片组": "B650E",
+            "插槽": "AM5",
+            "板型": "ATX",
+            "内存类型": "DDR5"
+          }
+        }
+      ]
+    },
+    {
+      "key": "internal-hard-drive",
+      "name": "固态 / 硬盘",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "容量",
+        "类型",
+        "接口",
+        "读取速度"
+      ],
+      "total": 13,
+      "count": 13,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "barracuda-4tb",
+          "name": "Seagate Barracuda 4TB",
+          "url": "https://pcpartpicker.com/product/barracuda-4tb/",
+          "image": "",
+          "price": 79,
+          "prevPrice": 84,
+          "change": -0.0595,
+          "rating": 4.6,
+          "ratingCount": 3100,
+          "brand": "Seagate",
+          "specs": {
+            "容量": "4 TB",
+            "类型": "HDD",
+            "接口": "SATA 6.0 Gb/s",
+            "读取速度": "190 MB/s"
+          }
+        },
+        {
+          "id": "p3-plus-1tb",
+          "name": "Crucial P3 Plus 1TB",
+          "url": "https://pcpartpicker.com/product/p3-plus-1tb/",
+          "image": "",
+          "price": 68,
+          "prevPrice": 72,
+          "change": -0.0556,
+          "rating": 4.6,
+          "ratingCount": 2600,
+          "brand": "Crucial",
+          "specs": {
+            "容量": "1 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "5,000 MB/s"
+          }
+        },
+        {
+          "id": "990-pro-2tb",
+          "name": "Samsung 990 Pro 2TB",
+          "url": "https://pcpartpicker.com/product/990-pro-2tb/",
+          "image": "",
+          "price": 169,
+          "prevPrice": 179,
+          "change": -0.0559,
+          "rating": 4.8,
+          "ratingCount": 2100,
+          "brand": "Samsung",
+          "specs": {
+            "容量": "2 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "7,450 MB/s"
+          }
+        },
+        {
+          "id": "sn850x-2tb",
+          "name": "WD Black SN850X 2TB",
+          "url": "https://pcpartpicker.com/product/sn850x-2tb/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 159,
+          "change": -0.0629,
+          "rating": 4.8,
+          "ratingCount": 1800,
+          "brand": "WD",
+          "specs": {
+            "容量": "2 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "7,300 MB/s"
+          }
+        },
+        {
+          "id": "990-pro-1tb",
+          "name": "Samsung 990 Pro 1TB",
+          "url": "https://pcpartpicker.com/product/990-pro-1tb/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 109,
+          "change": -0.0917,
+          "rating": 4.8,
+          "ratingCount": 1500,
+          "brand": "Samsung",
+          "specs": {
+            "容量": "1 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "7,450 MB/s"
+          }
+        },
+        {
+          "id": "870-evo-1tb",
+          "name": "Samsung 870 EVO 1TB",
+          "url": "https://pcpartpicker.com/product/870-evo-1tb/",
+          "image": "",
+          "price": 79,
+          "prevPrice": 85,
+          "change": -0.0706,
+          "rating": 4.7,
+          "ratingCount": 1400,
+          "brand": "Samsung",
+          "specs": {
+            "容量": "1 TB",
+            "类型": "SSD",
+            "接口": "SATA 6.0 Gb/s",
+            "读取速度": "560 MB/s"
+          }
+        },
+        {
+          "id": "sa510-1tb",
+          "name": "WD Blue SA510 1TB",
+          "url": "https://pcpartpicker.com/product/sa510-1tb/",
+          "image": "",
+          "price": 64,
+          "prevPrice": 69,
+          "change": -0.0725,
+          "rating": 4.5,
+          "ratingCount": 980,
+          "brand": "WD",
+          "specs": {
+            "容量": "1 TB",
+            "类型": "SSD",
+            "接口": "SATA 6.0 Gb/s",
+            "读取速度": "560 MB/s"
+          }
+        },
+        {
+          "id": "ironwolf-8tb",
+          "name": "Seagate IronWolf 8TB",
+          "url": "https://pcpartpicker.com/product/ironwolf-8tb/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 189,
+          "change": -0.0529,
+          "rating": 4.7,
+          "ratingCount": 620,
+          "brand": "Seagate",
+          "specs": {
+            "容量": "8 TB",
+            "类型": "HDD",
+            "接口": "SATA 6.0 Gb/s",
+            "读取速度": "210 MB/s"
+          }
+        },
+        {
+          "id": "sn850x-4tb",
+          "name": "WD Black SN850X 4TB",
+          "url": "https://pcpartpicker.com/product/sn850x-4tb/",
+          "image": "",
+          "price": 299,
+          "prevPrice": 289,
+          "change": 0.0346,
+          "rating": 4.7,
+          "ratingCount": 540,
+          "brand": "WD",
+          "specs": {
+            "容量": "4 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "7,300 MB/s"
+          }
+        },
+        {
+          "id": "kingston-nv3-1tb",
+          "name": "Kingston NV3 1TB",
+          "url": "https://pcpartpicker.com/product/kingston-nv3-1tb/",
+          "image": "",
+          "price": 59,
+          "prevPrice": 64,
+          "change": -0.0781,
+          "rating": 4.5,
+          "ratingCount": 420,
+          "brand": "Kingston",
+          "specs": {
+            "容量": "1 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "6,000 MB/s"
+          }
+        },
+        {
+          "id": "platinum-p41-2tb",
+          "name": "SK Hynix Platinum P41 2TB",
+          "url": "https://pcpartpicker.com/product/platinum-p41-2tb/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 155,
+          "change": -0.0387,
+          "rating": 4.8,
+          "ratingCount": 260,
+          "brand": "SK Hynix",
+          "specs": {
+            "容量": "2 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "7,000 MB/s"
+          }
+        },
+        {
+          "id": "crucial-t705-2tb",
+          "name": "Crucial T705 2TB",
+          "url": "https://pcpartpicker.com/product/crucial-t705-2tb/",
+          "image": "",
+          "price": 259,
+          "prevPrice": 269,
+          "change": -0.0372,
+          "rating": 4.7,
+          "ratingCount": 180,
+          "brand": "Crucial",
+          "specs": {
+            "容量": "2 TB",
+            "类型": "SSD",
+            "接口": "M.2 NVMe",
+            "读取速度": "14,500 MB/s"
+          }
+        },
+        {
+          "id": "bx500-480gb",
+          "name": "Crucial BX500 480GB",
+          "url": "https://pcpartpicker.com/product/bx500-480gb/",
+          "image": "",
+          "price": null,
+          "prevPrice": 34,
+          "change": null,
+          "rating": 4.4,
+          "ratingCount": 1100,
+          "brand": "Crucial",
+          "specs": {
+            "容量": "480 GB",
+            "类型": "SSD",
+            "接口": "SATA 6.0 Gb/s"
+          }
+        }
+      ]
+    },
+    {
+      "key": "power-supply",
+      "name": "电源",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "瓦数",
+        "效率认证",
+        "模组化",
+        "规格"
+      ],
+      "total": 13,
+      "count": 13,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "corsair-rm850x",
+          "name": "Corsair RM850x",
+          "url": "https://pcpartpicker.com/product/corsair-rm850x/",
+          "image": "",
+          "price": 139,
+          "prevPrice": 139,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 2400,
+          "brand": "Corsair",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "corsair-rm750e",
+          "name": "Corsair RM750e",
+          "url": "https://pcpartpicker.com/product/corsair-rm750e/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 104,
+          "change": -0.0481,
+          "rating": 4.7,
+          "ratingCount": 1300,
+          "brand": "Corsair",
+          "specs": {
+            "瓦数": "750 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "corsair-sf750",
+          "name": "Corsair SF750",
+          "url": "https://pcpartpicker.com/product/corsair-sf750/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 179,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 900,
+          "brand": "Corsair",
+          "specs": {
+            "瓦数": "750 W",
+            "效率认证": "80+ Platinum",
+            "模组化": "Full",
+            "规格": "SFX"
+          }
+        },
+        {
+          "id": "seasonic-focus-gx-850",
+          "name": "Seasonic Focus GX-850",
+          "url": "https://pcpartpicker.com/product/seasonic-focus-gx-850/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 135,
+          "change": -0.0444,
+          "rating": 4.7,
+          "ratingCount": 860,
+          "brand": "Seasonic",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "evga-supernova-850-g6",
+          "name": "EVGA SuperNOVA 850 G6",
+          "url": "https://pcpartpicker.com/product/evga-supernova-850-g6/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 139,
+          "change": -0.0719,
+          "rating": 4.6,
+          "ratingCount": 420,
+          "brand": "EVGA",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "super-flower-leadex-iii-850",
+          "name": "Super Flower Leadex III 850W",
+          "url": "https://pcpartpicker.com/product/super-flower-leadex-iii-850/",
+          "image": "",
+          "price": 119,
+          "prevPrice": 125,
+          "change": -0.048,
+          "rating": 4.7,
+          "ratingCount": 320,
+          "brand": "Super Flower",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "msi-mpg-a850g",
+          "name": "MSI MPG A850G PCIE5",
+          "url": "https://pcpartpicker.com/product/msi-mpg-a850g/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 134,
+          "change": -0.0373,
+          "rating": 4.6,
+          "ratingCount": 300,
+          "brand": "MSI",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "toughpower-gf3-1000w",
+          "name": "Thermaltake Toughpower GF3 1000W",
+          "url": "https://pcpartpicker.com/product/toughpower-gf3-1000w/",
+          "image": "",
+          "price": 169,
+          "prevPrice": 175,
+          "change": -0.0343,
+          "rating": 4.5,
+          "ratingCount": 260,
+          "brand": "Thermaltake",
+          "specs": {
+            "瓦数": "1000 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "nzxt-c850-gold",
+          "name": "NZXT C850 Gold",
+          "url": "https://pcpartpicker.com/product/nzxt-c850-gold/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 129,
+          "change": 0,
+          "rating": 4.5,
+          "ratingCount": 220,
+          "brand": "NZXT",
+          "specs": {
+            "瓦数": "850 W",
+            "效率认证": "80+ Gold",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "seasonic-prime-tx-1000",
+          "name": "Seasonic Prime TX-1000",
+          "url": "https://pcpartpicker.com/product/seasonic-prime-tx-1000/",
+          "image": "",
+          "price": 249,
+          "prevPrice": 259,
+          "change": -0.0386,
+          "rating": 4.8,
+          "ratingCount": 180,
+          "brand": "Seasonic",
+          "specs": {
+            "瓦数": "1000 W",
+            "效率认证": "80+ Titanium",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "seasonic-s12iii-650",
+          "name": "Seasonic S12III 650W",
+          "url": "https://pcpartpicker.com/product/seasonic-s12iii-650/",
+          "image": "",
+          "price": 59,
+          "prevPrice": null,
+          "change": null,
+          "rating": 4.3,
+          "ratingCount": 180,
+          "brand": "Seasonic",
+          "specs": {
+            "瓦数": "650 W",
+            "效率认证": "80+ Bronze",
+            "模组化": "None",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "be-quiet-straight-power-12",
+          "name": "be quiet! Straight Power 12 1000W",
+          "url": "https://pcpartpicker.com/product/be-quiet-straight-power-12/",
+          "image": "",
+          "price": 199,
+          "prevPrice": 209,
+          "change": -0.0478,
+          "rating": 4.7,
+          "ratingCount": 140,
+          "brand": "be quiet!",
+          "specs": {
+            "瓦数": "1000 W",
+            "效率认证": "80+ Platinum",
+            "模组化": "Full",
+            "规格": "ATX"
+          }
+        },
+        {
+          "id": "rog-loki-1000",
+          "name": "ASUS ROG Loki SFX-L 1000W",
+          "url": "https://pcpartpicker.com/product/rog-loki-1000/",
+          "image": "",
+          "price": 219,
+          "prevPrice": 229,
+          "change": -0.0437,
+          "rating": 4.6,
+          "ratingCount": 60,
+          "brand": "ASUS",
+          "specs": {
+            "瓦数": "1000 W",
+            "效率认证": "80+ Platinum",
+            "模组化": "Full",
+            "规格": "SFX-L"
+          }
+        }
+      ]
+    },
+    {
+      "key": "case",
+      "name": "机箱",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "类型",
+        "主板支持",
+        "侧透",
+        "体积"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "corsair-4000d-airflow",
+          "name": "Corsair 4000D Airflow",
+          "url": "https://pcpartpicker.com/product/corsair-4000d-airflow/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 89,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 1700,
+          "brand": "Corsair",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "48 L"
+          }
+        },
+        {
+          "id": "o11-dynamic-evo",
+          "name": "Lian Li O11 Dynamic EVO",
+          "url": "https://pcpartpicker.com/product/o11-dynamic-evo/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 159,
+          "change": -0.0629,
+          "rating": 4.8,
+          "ratingCount": 880,
+          "brand": "Lian Li",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "61 L"
+          }
+        },
+        {
+          "id": "corsair-5000d-airflow",
+          "name": "Corsair 5000D Airflow",
+          "url": "https://pcpartpicker.com/product/corsair-5000d-airflow/",
+          "image": "",
+          "price": 139,
+          "prevPrice": 145,
+          "change": -0.0414,
+          "rating": 4.7,
+          "ratingCount": 620,
+          "brand": "Corsair",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "64 L"
+          }
+        },
+        {
+          "id": "nzxt-h5-flow",
+          "name": "NZXT H5 Flow",
+          "url": "https://pcpartpicker.com/product/nzxt-h5-flow/",
+          "image": "",
+          "price": 94,
+          "prevPrice": 99,
+          "change": -0.0505,
+          "rating": 4.6,
+          "ratingCount": 620,
+          "brand": "NZXT",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "44 L"
+          }
+        },
+        {
+          "id": "lancool-216",
+          "name": "Lian Li Lancool 216",
+          "url": "https://pcpartpicker.com/product/lancool-216/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 104,
+          "change": -0.0481,
+          "rating": 4.7,
+          "ratingCount": 510,
+          "brand": "Lian Li",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "52 L"
+          }
+        },
+        {
+          "id": "nzxt-h7-flow",
+          "name": "NZXT H7 Flow",
+          "url": "https://pcpartpicker.com/product/nzxt-h7-flow/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 129,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 430,
+          "brand": "NZXT",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "57 L"
+          }
+        },
+        {
+          "id": "fractal-north",
+          "name": "Fractal Design North",
+          "url": "https://pcpartpicker.com/product/fractal-north/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 149,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 390,
+          "brand": "Fractal Design",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Mesh",
+            "体积": "45 L"
+          }
+        },
+        {
+          "id": "fractal-pop-air",
+          "name": "Fractal Design Pop Air",
+          "url": "https://pcpartpicker.com/product/fractal-pop-air/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 94,
+          "change": -0.0532,
+          "rating": 4.5,
+          "ratingCount": 300,
+          "brand": "Fractal Design",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "46 L"
+          }
+        },
+        {
+          "id": "montech-air-903-max",
+          "name": "Montech AIR 903 MAX",
+          "url": "https://pcpartpicker.com/product/montech-air-903-max/",
+          "image": "",
+          "price": 69,
+          "prevPrice": 74,
+          "change": -0.0676,
+          "rating": 4.6,
+          "ratingCount": 220,
+          "brand": "Montech",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "48 L"
+          }
+        },
+        {
+          "id": "thermaltake-tower-100",
+          "name": "Thermaltake Tower 100",
+          "url": "https://pcpartpicker.com/product/thermaltake-tower-100/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 99,
+          "change": -0.101,
+          "rating": 4.4,
+          "ratingCount": 180,
+          "brand": "Thermaltake",
+          "specs": {
+            "类型": "Mini ITX Tower",
+            "主板支持": "Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "21 L"
+          }
+        },
+        {
+          "id": "phanteks-eclipse-g360a",
+          "name": "Phanteks Eclipse G360A",
+          "url": "https://pcpartpicker.com/product/phanteks-eclipse-g360a/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 94,
+          "change": -0.0532,
+          "rating": 4.5,
+          "ratingCount": 160,
+          "brand": "Phanteks",
+          "specs": {
+            "类型": "ATX Mid Tower",
+            "主板支持": "ATX / Micro ATX / Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "50 L"
+          }
+        },
+        {
+          "id": "cooler-master-nr200p",
+          "name": "Cooler Master NR200P",
+          "url": "https://pcpartpicker.com/product/cooler-master-nr200p/",
+          "image": "",
+          "price": null,
+          "prevPrice": 79,
+          "change": null,
+          "rating": 4.7,
+          "ratingCount": 540,
+          "brand": "Cooler Master",
+          "specs": {
+            "类型": "Mini ITX Tower",
+            "主板支持": "Mini ITX",
+            "侧透": "Tempered Glass",
+            "体积": "18 L"
+          }
+        }
+      ]
+    },
+    {
+      "key": "cpu-cooler",
+      "name": "散热",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "类型",
+        "散热能力",
+        "风扇转速",
+        "高度"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "cooler-master-hyper-212",
+          "name": "Cooler Master Hyper 212",
+          "url": "https://pcpartpicker.com/product/cooler-master-hyper-212/",
+          "image": "",
+          "price": 29,
+          "prevPrice": 34,
+          "change": -0.1471,
+          "rating": 4.6,
+          "ratingCount": 3200,
+          "brand": "Cooler Master",
+          "specs": {
+            "类型": "Single Tower Air",
+            "散热能力": "150 W",
+            "风扇转速": "2,000 RPM",
+            "高度": "159 mm"
+          }
+        },
+        {
+          "id": "noctua-nh-d15",
+          "name": "Noctua NH-D15",
+          "url": "https://pcpartpicker.com/product/noctua-nh-d15/",
+          "image": "",
+          "price": 109,
+          "prevPrice": 109,
+          "change": 0,
+          "rating": 4.9,
+          "ratingCount": 2100,
+          "brand": "Noctua",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "250 W",
+            "风扇转速": "1,500 RPM",
+            "高度": "165 mm"
+          }
+        },
+        {
+          "id": "peerless-assassin-120-se",
+          "name": "Thermalright Peerless Assassin 120 SE",
+          "url": "https://pcpartpicker.com/product/peerless-assassin-120-se/",
+          "image": "",
+          "price": 35,
+          "prevPrice": 38,
+          "change": -0.0789,
+          "rating": 4.8,
+          "ratingCount": 1900,
+          "brand": "Thermalright",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "265 W",
+            "风扇转速": "1,500 RPM",
+            "高度": "155 mm"
+          }
+        },
+        {
+          "id": "deepcool-ak620",
+          "name": "DeepCool AK620",
+          "url": "https://pcpartpicker.com/product/deepcool-ak620/",
+          "image": "",
+          "price": 64,
+          "prevPrice": 69,
+          "change": -0.0725,
+          "rating": 4.7,
+          "ratingCount": 1400,
+          "brand": "DeepCool",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "260 W",
+            "风扇转速": "1,850 RPM",
+            "高度": "160 mm"
+          }
+        },
+        {
+          "id": "phantom-spirit-120-se",
+          "name": "Thermalright Phantom Spirit 120 SE",
+          "url": "https://pcpartpicker.com/product/phantom-spirit-120-se/",
+          "image": "",
+          "price": 37,
+          "prevPrice": 39,
+          "change": -0.0513,
+          "rating": 4.8,
+          "ratingCount": 760,
+          "brand": "Thermalright",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "280 W",
+            "风扇转速": "1,500 RPM",
+            "高度": "154 mm"
+          }
+        },
+        {
+          "id": "arctic-liquid-freezer-iii-360",
+          "name": "Arctic Liquid Freezer III 360",
+          "url": "https://pcpartpicker.com/product/arctic-liquid-freezer-iii-360/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 94,
+          "change": -0.0532,
+          "rating": 4.8,
+          "ratingCount": 610,
+          "brand": "Arctic",
+          "specs": {
+            "类型": "AIO Liquid",
+            "散热能力": "350 W",
+            "风扇转速": "2,000 RPM",
+            "高度": "63 mm"
+          }
+        },
+        {
+          "id": "noctua-nh-u12s-redux",
+          "name": "Noctua NH-U12S Redux",
+          "url": "https://pcpartpicker.com/product/noctua-nh-u12s-redux/",
+          "image": "",
+          "price": 49,
+          "prevPrice": 54,
+          "change": -0.0926,
+          "rating": 4.7,
+          "ratingCount": 520,
+          "brand": "Noctua",
+          "specs": {
+            "类型": "Single Tower Air",
+            "散热能力": "180 W",
+            "风扇转速": "1,700 RPM",
+            "高度": "158 mm"
+          }
+        },
+        {
+          "id": "nzxt-kraken-240",
+          "name": "NZXT Kraken 240",
+          "url": "https://pcpartpicker.com/product/nzxt-kraken-240/",
+          "image": "",
+          "price": 139,
+          "prevPrice": 149,
+          "change": -0.0671,
+          "rating": 4.6,
+          "ratingCount": 300,
+          "brand": "NZXT",
+          "specs": {
+            "类型": "AIO Liquid",
+            "散热能力": "280 W",
+            "风扇转速": "2,000 RPM",
+            "高度": "55 mm"
+          }
+        },
+        {
+          "id": "be-quiet-dark-rock-pro-5",
+          "name": "be quiet! Dark Rock Pro 5",
+          "url": "https://pcpartpicker.com/product/be-quiet-dark-rock-pro-5/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 99,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 240,
+          "brand": "be quiet!",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "270 W",
+            "风扇转速": "1,500 RPM",
+            "高度": "168 mm"
+          }
+        },
+        {
+          "id": "corsair-h150i-elite",
+          "name": "Corsair iCUE H150i Elite",
+          "url": "https://pcpartpicker.com/product/corsair-h150i-elite/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 199,
+          "change": -0.0503,
+          "rating": 4.6,
+          "ratingCount": 220,
+          "brand": "Corsair",
+          "specs": {
+            "类型": "AIO Liquid",
+            "散热能力": "300 W",
+            "风扇转速": "2,100 RPM",
+            "高度": "60 mm"
+          }
+        },
+        {
+          "id": "scythe-fuma-3",
+          "name": "Scythe Fuma 3",
+          "url": "https://pcpartpicker.com/product/scythe-fuma-3/",
+          "image": "",
+          "price": 49,
+          "prevPrice": null,
+          "change": null,
+          "rating": 4.7,
+          "ratingCount": 190,
+          "brand": "Scythe",
+          "specs": {
+            "类型": "Dual Tower Air",
+            "散热能力": "250 W",
+            "风扇转速": "1,500 RPM"
+          }
+        },
+        {
+          "id": "lian-li-galahad-ii-360",
+          "name": "Lian Li Galahad II Trinity 360",
+          "url": "https://pcpartpicker.com/product/lian-li-galahad-ii-360/",
+          "image": "",
+          "price": 129,
+          "prevPrice": 139,
+          "change": -0.0719,
+          "rating": 4.5,
+          "ratingCount": 180,
+          "brand": "Lian Li",
+          "specs": {
+            "类型": "AIO Liquid",
+            "散热能力": "300 W",
+            "风扇转速": "2,100 RPM",
+            "高度": "58 mm"
+          }
+        }
+      ]
+    },
+    {
+      "key": "monitor",
+      "name": "显示器",
+      "group": "core",
+      "sortHint": "popular",
+      "specLabels": [
+        "尺寸",
+        "分辨率",
+        "刷新率",
+        "面板"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "aoc-24g2",
+          "name": "AOC 24G2",
+          "url": "https://pcpartpicker.com/product/aoc-24g2/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 159,
+          "change": -0.0629,
+          "rating": 4.6,
+          "ratingCount": 1100,
+          "brand": "AOC",
+          "specs": {
+            "尺寸": "24\"",
+            "分辨率": "1920 x 1080",
+            "刷新率": "144 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "lg-27gp850-b",
+          "name": "LG 27GP850-B",
+          "url": "https://pcpartpicker.com/product/lg-27gp850-b/",
+          "image": "",
+          "price": 296,
+          "prevPrice": 309,
+          "change": -0.0421,
+          "rating": 4.6,
+          "ratingCount": 980,
+          "brand": "LG",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "165 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "gigabyte-m27q",
+          "name": "Gigabyte M27Q",
+          "url": "https://pcpartpicker.com/product/gigabyte-m27q/",
+          "image": "",
+          "price": 259,
+          "prevPrice": 279,
+          "change": -0.0717,
+          "rating": 4.6,
+          "ratingCount": 600,
+          "brand": "Gigabyte",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "170 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "dell-s2722qc",
+          "name": "Dell S2722QC",
+          "url": "https://pcpartpicker.com/product/dell-s2722qc/",
+          "image": "",
+          "price": 299,
+          "prevPrice": 299,
+          "change": 0,
+          "rating": 4.5,
+          "ratingCount": 540,
+          "brand": "Dell",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "3840 x 2160",
+            "刷新率": "60 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "dell-alienware-aw3423dwf",
+          "name": "Dell Alienware AW3423DWF",
+          "url": "https://pcpartpicker.com/product/dell-alienware-aw3423dwf/",
+          "image": "",
+          "price": 899,
+          "prevPrice": 999,
+          "change": -0.1001,
+          "rating": 4.7,
+          "ratingCount": 410,
+          "brand": "Dell",
+          "specs": {
+            "尺寸": "34\"",
+            "分辨率": "3440 x 1440",
+            "刷新率": "165 Hz",
+            "面板": "QD-OLED"
+          }
+        },
+        {
+          "id": "benq-ex2710q",
+          "name": "BenQ MOBIUZ EX2710Q",
+          "url": "https://pcpartpicker.com/product/benq-ex2710q/",
+          "image": "",
+          "price": 299,
+          "prevPrice": 329,
+          "change": -0.0912,
+          "rating": 4.5,
+          "ratingCount": 320,
+          "brand": "BenQ",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "165 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "samsung-odyssey-g7-28",
+          "name": "Samsung Odyssey G7 28\"",
+          "url": "https://pcpartpicker.com/product/samsung-odyssey-g7-28/",
+          "image": "",
+          "price": 499,
+          "prevPrice": 549,
+          "change": -0.0911,
+          "rating": 4.4,
+          "ratingCount": 320,
+          "brand": "Samsung",
+          "specs": {
+            "尺寸": "28\"",
+            "分辨率": "3840 x 2160",
+            "刷新率": "144 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "lg-27gr93u-b",
+          "name": "LG 27GR93U-B",
+          "url": "https://pcpartpicker.com/product/lg-27gr93u-b/",
+          "image": "",
+          "price": 399,
+          "prevPrice": 429,
+          "change": -0.0699,
+          "rating": 4.5,
+          "ratingCount": 260,
+          "brand": "LG",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "3840 x 2160",
+            "刷新率": "144 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "msi-mag-274qrf",
+          "name": "MSI MAG 274QRF QD E2",
+          "url": "https://pcpartpicker.com/product/msi-mag-274qrf/",
+          "image": "",
+          "price": 259,
+          "prevPrice": 269,
+          "change": -0.0372,
+          "rating": 4.5,
+          "ratingCount": 240,
+          "brand": "MSI",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "180 Hz",
+            "面板": "QD-IPS"
+          }
+        },
+        {
+          "id": "samsung-odyssey-oled-g9",
+          "name": "Samsung Odyssey OLED G9",
+          "url": "https://pcpartpicker.com/product/samsung-odyssey-oled-g9/",
+          "image": "",
+          "price": 1099,
+          "prevPrice": 1299,
+          "change": -0.154,
+          "rating": 4.5,
+          "ratingCount": 180,
+          "brand": "Samsung",
+          "specs": {
+            "尺寸": "49\"",
+            "分辨率": "5120 x 1440",
+            "刷新率": "240 Hz",
+            "面板": "QD-OLED"
+          }
+        },
+        {
+          "id": "rog-swift-pg279qm",
+          "name": "ASUS ROG Swift PG279QM",
+          "url": "https://pcpartpicker.com/product/rog-swift-pg279qm/",
+          "image": "",
+          "price": 599,
+          "prevPrice": 649,
+          "change": -0.077,
+          "rating": 4.6,
+          "ratingCount": 150,
+          "brand": "ASUS",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "240 Hz",
+            "面板": "IPS"
+          }
+        },
+        {
+          "id": "tuf-vg27aq",
+          "name": "ASUS TUF Gaming VG27AQ",
+          "url": "https://pcpartpicker.com/product/tuf-vg27aq/",
+          "image": "",
+          "price": null,
+          "prevPrice": 279,
+          "change": null,
+          "rating": 4.7,
+          "ratingCount": 820,
+          "brand": "ASUS",
+          "specs": {
+            "尺寸": "27\"",
+            "分辨率": "2560 x 1440",
+            "刷新率": "165 Hz",
+            "面板": "IPS"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keyboard",
+      "name": "键盘",
+      "group": "peripheral",
+      "sortHint": "popular",
+      "specLabels": [
+        "类型",
+        "连接方式",
+        "轴体",
+        "背光"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "royal-kludge-rk84",
+          "name": "Royal Kludge RK84",
+          "url": "https://pcpartpicker.com/product/royal-kludge-rk84/",
+          "image": "",
+          "price": 69,
+          "prevPrice": 74,
+          "change": -0.0676,
+          "rating": 4.4,
+          "ratingCount": 930,
+          "brand": "Royal Kludge",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wireless",
+            "轴体": "RK Brown",
+            "背光": "White"
+          }
+        },
+        {
+          "id": "logitech-mx-keys-s",
+          "name": "Logitech MX Keys S",
+          "url": "https://pcpartpicker.com/product/logitech-mx-keys-s/",
+          "image": "",
+          "price": 109,
+          "prevPrice": 109,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 860,
+          "brand": "Logitech",
+          "specs": {
+            "类型": "Membrane",
+            "连接方式": "Wireless",
+            "轴体": "Scissor",
+            "背光": "White"
+          }
+        },
+        {
+          "id": "corsair-k70-rgb-pro",
+          "name": "Corsair K70 RGB Pro",
+          "url": "https://pcpartpicker.com/product/corsair-k70-rgb-pro/",
+          "image": "",
+          "price": 139,
+          "prevPrice": 149,
+          "change": -0.0671,
+          "rating": 4.6,
+          "ratingCount": 600,
+          "brand": "Corsair",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "Cherry MX Red",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "steelseries-apex-pro-tkl",
+          "name": "SteelSeries Apex Pro TKL",
+          "url": "https://pcpartpicker.com/product/steelseries-apex-pro-tkl/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 199,
+          "change": -0.0503,
+          "rating": 4.7,
+          "ratingCount": 510,
+          "brand": "SteelSeries",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "OmniPoint 2.0",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "keychron-q1-pro",
+          "name": "Keychron Q1 Pro",
+          "url": "https://pcpartpicker.com/product/keychron-q1-pro/",
+          "image": "",
+          "price": 199,
+          "prevPrice": 199,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 420,
+          "brand": "Keychron",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wireless",
+            "轴体": "Gateron Jupiter Brown",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "razer-blackwidow-v4-pro",
+          "name": "Razer BlackWidow V4 Pro",
+          "url": "https://pcpartpicker.com/product/razer-blackwidow-v4-pro/",
+          "image": "",
+          "price": 229,
+          "prevPrice": 229,
+          "change": 0,
+          "rating": 4.6,
+          "ratingCount": 380,
+          "brand": "Razer",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "Razer Green",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "wooting-60he-plus",
+          "name": "Wooting 60HE+",
+          "url": "https://pcpartpicker.com/product/wooting-60he-plus/",
+          "image": "",
+          "price": 175,
+          "prevPrice": 175,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 320,
+          "brand": "Wooting",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "Lekker Hall Effect",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "keychron-k8-pro",
+          "name": "Keychron K8 Pro",
+          "url": "https://pcpartpicker.com/product/keychron-k8-pro/",
+          "image": "",
+          "price": 109,
+          "prevPrice": 119,
+          "change": -0.084,
+          "rating": 4.6,
+          "ratingCount": 310,
+          "brand": "Keychron",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wireless",
+            "轴体": "Gateron Brown",
+            "背光": "White"
+          }
+        },
+        {
+          "id": "logitech-g-pro-x-tkl",
+          "name": "Logitech G Pro X TKL",
+          "url": "https://pcpartpicker.com/product/logitech-g-pro-x-tkl/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 179,
+          "change": 0,
+          "rating": 4.5,
+          "ratingCount": 240,
+          "brand": "Logitech",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wireless",
+            "轴体": "GX Brown",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "rog-azoth",
+          "name": "ASUS ROG Azoth",
+          "url": "https://pcpartpicker.com/product/rog-azoth/",
+          "image": "",
+          "price": 249,
+          "prevPrice": 269,
+          "change": -0.0743,
+          "rating": 4.7,
+          "ratingCount": 200,
+          "brand": "ASUS",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wireless",
+            "轴体": "ROG NX Snow",
+            "背光": "OLED + RGB"
+          }
+        },
+        {
+          "id": "razer-huntsman-v3-pro",
+          "name": "Razer Huntsman V3 Pro",
+          "url": "https://pcpartpicker.com/product/razer-huntsman-v3-pro/",
+          "image": "",
+          "price": 249,
+          "prevPrice": 249,
+          "change": 0,
+          "rating": 4.6,
+          "ratingCount": 190,
+          "brand": "Razer",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "Razer Analog Optical",
+            "背光": "RGB"
+          }
+        },
+        {
+          "id": "ducky-one-3-tkl",
+          "name": "Ducky One 3 TKL",
+          "url": "https://pcpartpicker.com/product/ducky-one-3-tkl/",
+          "image": "",
+          "price": null,
+          "prevPrice": 119,
+          "change": null,
+          "rating": 4.6,
+          "ratingCount": 220,
+          "brand": "Ducky",
+          "specs": {
+            "类型": "Mechanical",
+            "连接方式": "Wired",
+            "轴体": "Cherry MX Brown",
+            "背光": "RGB"
+          }
+        }
+      ]
+    },
+    {
+      "key": "mouse",
+      "name": "鼠标",
+      "group": "peripheral",
+      "sortHint": "popular",
+      "specLabels": [
+        "连接方式",
+        "传感器",
+        "DPI",
+        "重量"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "logitech-mx-master-3s",
+          "name": "Logitech MX Master 3S",
+          "url": "https://pcpartpicker.com/product/logitech-mx-master-3s/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 109,
+          "change": -0.0917,
+          "rating": 4.8,
+          "ratingCount": 2300,
+          "brand": "Logitech",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "Darkfield",
+            "DPI": "8,000",
+            "重量": "141 g"
+          }
+        },
+        {
+          "id": "steelseries-rival-3",
+          "name": "SteelSeries Rival 3",
+          "url": "https://pcpartpicker.com/product/steelseries-rival-3/",
+          "image": "",
+          "price": 29,
+          "prevPrice": 34,
+          "change": -0.1471,
+          "rating": 4.5,
+          "ratingCount": 1300,
+          "brand": "SteelSeries",
+          "specs": {
+            "连接方式": "Wired",
+            "传感器": "TrueMove Core",
+            "DPI": "8,500",
+            "重量": "77 g"
+          }
+        },
+        {
+          "id": "g-pro-x-superlight-2",
+          "name": "Logitech G Pro X Superlight 2",
+          "url": "https://pcpartpicker.com/product/g-pro-x-superlight-2/",
+          "image": "",
+          "price": 159,
+          "prevPrice": 159,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 1100,
+          "brand": "Logitech",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "HERO 2",
+            "DPI": "32,000",
+            "重量": "60 g"
+          }
+        },
+        {
+          "id": "g502-x-plus",
+          "name": "Logitech G502 X Plus",
+          "url": "https://pcpartpicker.com/product/g502-x-plus/",
+          "image": "",
+          "price": 159,
+          "prevPrice": 149,
+          "change": 0.0671,
+          "rating": 4.6,
+          "ratingCount": 700,
+          "brand": "Logitech",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "HERO 25K",
+            "DPI": "25,600",
+            "重量": "106 g"
+          }
+        },
+        {
+          "id": "razer-viper-v3-pro",
+          "name": "Razer Viper V3 Pro",
+          "url": "https://pcpartpicker.com/product/razer-viper-v3-pro/",
+          "image": "",
+          "price": 159,
+          "prevPrice": 159,
+          "change": 0,
+          "rating": 4.8,
+          "ratingCount": 420,
+          "brand": "Razer",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "Focus Pro 35K",
+            "DPI": "35,000",
+            "重量": "54 g"
+          }
+        },
+        {
+          "id": "razer-deathadder-v3",
+          "name": "Razer DeathAdder V3",
+          "url": "https://pcpartpicker.com/product/razer-deathadder-v3/",
+          "image": "",
+          "price": 99,
+          "prevPrice": 99,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 380,
+          "brand": "Razer",
+          "specs": {
+            "连接方式": "Wired",
+            "传感器": "Focus Pro 30K",
+            "DPI": "30,000",
+            "重量": "59 g"
+          }
+        },
+        {
+          "id": "steelseries-aerox-3-wireless",
+          "name": "SteelSeries Aerox 3 Wireless",
+          "url": "https://pcpartpicker.com/product/steelseries-aerox-3-wireless/",
+          "image": "",
+          "price": 79,
+          "prevPrice": 89,
+          "change": -0.1124,
+          "rating": 4.3,
+          "ratingCount": 260,
+          "brand": "SteelSeries",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "TrueMove Air",
+            "DPI": "18,000",
+            "重量": "66 g"
+          }
+        },
+        {
+          "id": "pulsar-x2v2",
+          "name": "Pulsar X2V2",
+          "url": "https://pcpartpicker.com/product/pulsar-x2v2/",
+          "image": "",
+          "price": 94,
+          "prevPrice": 99,
+          "change": -0.0505,
+          "rating": 4.6,
+          "ratingCount": 180,
+          "brand": "Pulsar",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "PixArt 3395",
+            "DPI": "26,000",
+            "重量": "54 g"
+          }
+        },
+        {
+          "id": "pwnage-symm-2",
+          "name": "Pwnage Symm 2",
+          "url": "https://pcpartpicker.com/product/pwnage-symm-2/",
+          "image": "",
+          "price": 89,
+          "prevPrice": 99,
+          "change": -0.101,
+          "rating": 4.4,
+          "ratingCount": 150,
+          "brand": "Pwnage",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "PixArt 3370",
+            "DPI": "20,000",
+            "重量": "76 g"
+          }
+        },
+        {
+          "id": "zowie-ec2-cw",
+          "name": "Zowie EC2-CW",
+          "url": "https://pcpartpicker.com/product/zowie-ec2-cw/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 159,
+          "change": -0.0629,
+          "rating": 4.5,
+          "ratingCount": 120,
+          "brand": "Zowie",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "PixArt 3370",
+            "DPI": "3,200",
+            "重量": "80 g"
+          }
+        },
+        {
+          "id": "finalmouse-starlight-12",
+          "name": "Finalmouse Starlight-12",
+          "url": "https://pcpartpicker.com/product/finalmouse-starlight-12/",
+          "image": "",
+          "price": 189,
+          "prevPrice": 209,
+          "change": -0.0957,
+          "rating": 4.3,
+          "ratingCount": 90,
+          "brand": "Finalmouse",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "PixArt 3370",
+            "DPI": "20,000",
+            "重量": "47 g"
+          }
+        },
+        {
+          "id": "corsair-katar-elite",
+          "name": "Corsair Katar Elite Wireless",
+          "url": "https://pcpartpicker.com/product/corsair-katar-elite/",
+          "image": "",
+          "price": null,
+          "prevPrice": 69,
+          "change": null,
+          "rating": 4.4,
+          "ratingCount": 240,
+          "brand": "Corsair",
+          "specs": {
+            "连接方式": "Wireless",
+            "传感器": "MARKSMAN S",
+            "DPI": "26,000",
+            "重量": "69 g"
+          }
+        }
+      ]
+    },
+    {
+      "key": "headphones",
+      "name": "耳机",
+      "group": "peripheral",
+      "sortHint": "popular",
+      "specLabels": [
+        "类型",
+        "连接方式",
+        "阻抗",
+        "麦克风"
+      ],
+      "total": 12,
+      "count": 12,
+      "fetchedAt": "2025-01-10T06:00:00.000Z",
+      "items": [
+        {
+          "id": "sony-wh-1000xm5",
+          "name": "Sony WH-1000XM5",
+          "url": "https://pcpartpicker.com/product/sony-wh-1000xm5/",
+          "image": "",
+          "price": 329,
+          "prevPrice": 349,
+          "change": -0.0573,
+          "rating": 4.8,
+          "ratingCount": 2600,
+          "brand": "Sony",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "32 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "ath-m50x",
+          "name": "Audio-Technica ATH-M50x",
+          "url": "https://pcpartpicker.com/product/ath-m50x/",
+          "image": "",
+          "price": 149,
+          "prevPrice": 169,
+          "change": -0.1183,
+          "rating": 4.7,
+          "ratingCount": 2100,
+          "brand": "Audio-Technica",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wired",
+            "阻抗": "38 Ohms",
+            "麦克风": "No"
+          }
+        },
+        {
+          "id": "apple-airpods-max",
+          "name": "Apple AirPods Max",
+          "url": "https://pcpartpicker.com/product/apple-airpods-max/",
+          "image": "",
+          "price": 499,
+          "prevPrice": 549,
+          "change": -0.0911,
+          "rating": 4.6,
+          "ratingCount": 1400,
+          "brand": "Apple",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "—",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "beyerdynamic-dt-990-pro",
+          "name": "Beyerdynamic DT 990 Pro",
+          "url": "https://pcpartpicker.com/product/beyerdynamic-dt-990-pro/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 179,
+          "change": 0,
+          "rating": 4.7,
+          "ratingCount": 880,
+          "brand": "Samsung",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wired",
+            "阻抗": "250 Ohms",
+            "麦克风": "No"
+          }
+        },
+        {
+          "id": "sennheiser-hd-560s",
+          "name": "Sennheiser HD 560S",
+          "url": "https://pcpartpicker.com/product/sennheiser-hd-560s/",
+          "image": "",
+          "price": 199,
+          "prevPrice": 219,
+          "change": -0.0913,
+          "rating": 4.8,
+          "ratingCount": 640,
+          "brand": "Sennheiser",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wired",
+            "阻抗": "120 Ohms",
+            "麦克风": "No"
+          }
+        },
+        {
+          "id": "arctis-nova-pro-wireless",
+          "name": "SteelSeries Arctis Nova Pro Wireless",
+          "url": "https://pcpartpicker.com/product/arctis-nova-pro-wireless/",
+          "image": "",
+          "price": 329,
+          "prevPrice": 349,
+          "change": -0.0573,
+          "rating": 4.7,
+          "ratingCount": 610,
+          "brand": "SteelSeries",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "32 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "arctis-nova-7",
+          "name": "SteelSeries Arctis Nova 7",
+          "url": "https://pcpartpicker.com/product/arctis-nova-7/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 179,
+          "change": 0,
+          "rating": 4.6,
+          "ratingCount": 540,
+          "brand": "SteelSeries",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "36 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "razer-blackshark-v2-pro",
+          "name": "Razer BlackShark V2 Pro",
+          "url": "https://pcpartpicker.com/product/razer-blackshark-v2-pro/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 199,
+          "change": -0.1005,
+          "rating": 4.5,
+          "ratingCount": 470,
+          "brand": "Razer",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "32 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "g-pro-x-2-lightspeed",
+          "name": "Logitech G Pro X 2 Lightspeed",
+          "url": "https://pcpartpicker.com/product/g-pro-x-2-lightspeed/",
+          "image": "",
+          "price": 249,
+          "prevPrice": 249,
+          "change": 0,
+          "rating": 4.6,
+          "ratingCount": 320,
+          "brand": "Logitech",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "38 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "epos-h6pro",
+          "name": "EPOS H6PRO",
+          "url": "https://pcpartpicker.com/product/epos-h6pro/",
+          "image": "",
+          "price": 179,
+          "prevPrice": 179,
+          "change": 0,
+          "rating": 4.5,
+          "ratingCount": 210,
+          "brand": "EPOS",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wired",
+            "阻抗": "32 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "corsair-virtuoso-max",
+          "name": "Corsair Virtuoso Max",
+          "url": "https://pcpartpicker.com/product/corsair-virtuoso-max/",
+          "image": "",
+          "price": 329,
+          "prevPrice": 329,
+          "change": 0,
+          "rating": 4.4,
+          "ratingCount": 120,
+          "brand": "Corsair",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wireless",
+            "阻抗": "32 Ohms",
+            "麦克风": "Yes"
+          }
+        },
+        {
+          "id": "hyperx-cloud-iii",
+          "name": "HyperX Cloud III",
+          "url": "https://pcpartpicker.com/product/hyperx-cloud-iii/",
+          "image": "",
+          "price": null,
+          "prevPrice": 99,
+          "change": null,
+          "rating": 4.7,
+          "ratingCount": 960,
+          "brand": "HyperX",
+          "specs": {
+            "类型": "Over-Ear",
+            "连接方式": "Wired",
+            "阻抗": "64 Ohms",
+            "麦克风": "Yes"
+          }
+        }
+      ]
+    }
+  ]
+}

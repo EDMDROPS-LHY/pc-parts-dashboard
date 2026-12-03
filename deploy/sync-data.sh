@@ -4,6 +4,7 @@
 #
 # 为什么需要这个脚本：
 #   .github/workflows/fetch-prices.yml 只负责把 prices.json / history.json commit 回仓库，
+#   .github/workflows/fetch-components.yml 只负责把 components.json commit 回仓库，
 #   服务器上的 /var/www/pc-parts/data/ 不会自己更新 —— 不补这一步，线上永远显示示例数据。
 #
 # 为什么用「服务器 cron + raw 拉取」而不是「Actions 里 SSH 部署」：
@@ -171,14 +172,14 @@ render_remote_script() {
 # 电脑配件价格看板 —— 行情快照同步脚本（由 deploy/sync-data.sh 安装，请勿手改）
 #
 # 由 /etc/cron.d/pc-parts-sync 每 6 小时调用一次：
-#   从 GitHub raw 拉 public/data/prices.json 与 history.json，
+#   从 GitHub raw 拉 public/data/prices.json、components.json 与 history.json，
 #   校验是合法 JSON 后原子替换 /var/www/pc-parts/data/ 下的同名文件。
 #
 # 设计要点：
 #   · 先写 .tmp 再 mv —— 同一目录内的 mv 是原子的，
 #     下载/校验任意一步失败都不会把线上正在用的文件弄坏；
 #   · 校验失败就删临时文件并以非 0 退出，绝不覆盖现有文件；
-#   · history.json 允许 404（Actions 还没产出历史时属正常），不算失败；
+#   · history.json / components.json 允许 404（历史还没累积、或还没配 APISH_KEY 时属正常），不算失败；
 #   · 日志只保留最近 500 行，避免长期运行把磁盘写满。
 #
 # 退出码：0 成功（history 缺失也算成功）；1 价格快照更新失败；2 数据目录不存在
@@ -235,8 +236,8 @@ json.load(open(sys.argv[1], encoding="utf-8"))' "$file" >/dev/null 2>&1
 }
 
 # 同步单个文件。
-# 参数 1：文件名（prices.json / history.json）
-# 参数 2：是否允许 404（1 = 允许，仅 history 用）
+# 参数 1：文件名（prices.json / components.json / history.json）
+# 参数 2：是否允许 404（1 = 允许，用于 history 与 components —— 它们可能「尚未生成」）
 # stdout 输出简短结果（成功为字节数），供安装器手动跑一次时展示。
 sync_file() {
   local name="$1"
@@ -250,7 +251,7 @@ sync_file() {
 
   if [ "$code" = "404" ] && [ "$allow_404" = "1" ]; then
     rm -f "$tmp" 2>/dev/null || true
-    log "SKIP ${name}: 上游 404（历史可能尚未生成），保留现有文件"
+    log "SKIP ${name}: 上游 404（可能尚未生成），保留现有文件"
     echo "SKIP(404)"
     return 0
   fi
@@ -296,9 +297,12 @@ main() {
     return 2
   fi
 
-  local prices_result rc
+  local prices_result components_result rc
   rc=0
   prices_result=$(sync_file prices.json 0) || rc=1
+  # components.json 允许 404：还没配置 APISH_KEY 时 Actions 不会产出它，
+  # 这时前端会回退示例数据，属正常状态，不该让同步脚本报错
+  components_result=$(sync_file components.json 1) || true
   # history 允许 404；其它失败也只是降级（趋势图会空），不改变整体退出码
   sync_file history.json 1 >/dev/null 2>&1 || true
 
@@ -311,6 +315,7 @@ main() {
   trim_log
 
   echo "prices.json: ${prices_result}"
+  echo "components.json: ${components_result}"
   return "$rc"
 }
 
@@ -458,7 +463,7 @@ fi
 
 # 远端落地校验：读文件真实大小，确认不是「脚本说成功但文件没变」
 log "校验远端落地结果…"
-LANDED="$(remote_exec "for f in prices.json history.json; do if [ -f '${REMOTE_DATA_DIR}/'\$f ]; then printf '%s=%s bytes\\n' \"\$f\" \"\$(wc -c < '${REMOTE_DATA_DIR}/'\$f | tr -d ' ')\"; else printf '%s=missing\\n' \"\$f\"; fi; done" 2>/dev/null || true)"
+LANDED="$(remote_exec "for f in prices.json components.json history.json; do if [ -f '${REMOTE_DATA_DIR}/'\$f ]; then printf '%s=%s bytes\\n' \"\$f\" \"\$(wc -c < '${REMOTE_DATA_DIR}/'\$f | tr -d ' ')\"; else printf '%s=missing\\n' \"\$f\"; fi; done" 2>/dev/null || true)"
 printf '%s\n' "${LANDED}" | sed 's/^/       /'
 
 if printf '%s' "${LANDED}" | grep -q 'prices.json=missing'; then
@@ -466,6 +471,13 @@ if printf '%s' "${LANDED}" | grep -q 'prices.json=missing'; then
   echo "       自检：curl -I ${RAW_BASE}/public/data/prices.json"
 else
   ok "prices.json 已落地"
+fi
+
+if printf '%s' "${LANDED}" | grep -q 'components.json=missing'; then
+  # 这是**允许**的状态：没配 secrets.APISH_KEY 时 Actions 不会产出该文件，前端自动回退示例数据
+  warn "远端没有 components.json（全品类配件板块将显示示例数据）—— 如需真实数据，请先在仓库 Secrets 配置 APISH_KEY 并手动跑一次 fetch-components。"
+else
+  ok "components.json 已落地"
 fi
 
 # ---- 8. 收尾提示 -----------------------------------------------------------
