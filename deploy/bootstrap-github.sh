@@ -47,15 +47,34 @@ OWNER="$(printf '%s' "$ME_JSON" | json_get login)"
 ok "账号：${OWNER}"
 
 log "创建 public 仓库 ${OWNER}/${REPO_NAME}（已存在则跳过）…"
+# 请求体必须走文件：直接把含中文的 JSON 塞进 curl -d，在 Windows/Git Bash 下会被
+# locale 转码毁掉，GitHub 只会回 400 "Problems parsing JSON"（实测踩过）。
+# 用 node 写 UTF-8 文件，保证字节和内容都是对的。
+# 用项目内相对路径而不是 mktemp：Windows 下 mktemp 返回 C:\ 绝对路径，
+# 后续 rm 会被安全删除钩子拦掉（embedded drive prefix）。.git/ 天然被忽略。
+PAYLOAD_FILE=".git/.bootstrap-payload.json"
+REPO_NAME="$REPO_NAME" node -e '
+  const fs = require("fs");
+  fs.writeFileSync(process.argv[1], JSON.stringify({
+    name: process.env.REPO_NAME,
+    private: false,
+    has_issues: false,
+    has_wiki: false,
+    description: "电脑配件价格看板：显卡/内存三市场行情（闲鱼/eBay/日亚）+ 全品类配件美国零售价",
+  }), "utf8");
+' "$PAYLOAD_FILE"
+
 HTTP_CODE="$(
   curl -sS -o /tmp/gh-repo.json -w '%{http_code}' \
     -X POST \
     -H "Authorization: Bearer ${TOKEN}" \
     -H "Accept: application/vnd.github+json" \
+    -H "Content-Type: application/json" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
-    -d "{\"name\":\"${REPO_NAME}\",\"private\":false,\"has_issues\":false,\"has_wiki\":false,\"description\":\"电脑配件价格看板：显卡/内存三市场行情（闲鱼/eBay/日亚）+ 全品类配件美国零售价\"}" \
+    --data-binary "@${PAYLOAD_FILE}" \
     "${API}/user/repos"
 )"
+rm -f "$PAYLOAD_FILE" 2>/dev/null || true
 case "$HTTP_CODE" in
   201) ok "仓库已创建：https://github.com/${OWNER}/${REPO_NAME}" ;;
   422)
@@ -75,6 +94,25 @@ git remote add origin "https://github.com/${OWNER}/${REPO_NAME}.git"
 ok "origin = $(git remote get-url origin)"
 
 log "推送当前分支到 main…"
+
+# 预检 workflow 权限：仓库里有 .github/workflows/*.yml 时，GitHub 明确禁止
+# 没有 `workflow` scope 的 PAT 推送这类文件（防提权）。不预检的话只会看到
+# 一句 "refusing to allow a Personal Access Token to create or update workflow"，
+# 很难意识到是 token 少勾了一个 box。
+if git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml' | grep -q .; then
+  SCOPES="$(
+    curl -sS -D - -o /dev/null -H "Authorization: Bearer ${TOKEN}" "${API}/user" 2>/dev/null \
+      | tr -d '\r' | awk -F': ' 'tolower($1)=="x-oauth-scopes"{print $2}'
+  )"
+  # fine-grained token 不返回这个头，此时留空跳过预检，交给 push 自己判断
+  if [ -n "$SCOPES" ] && ! printf '%s' "$SCOPES" | tr -d ' ' | tr ',' '\n' | grep -qx 'workflow'; then
+    die "token 缺少 workflow 权限，无法推送 .github/workflows/
+    当前 scopes：${SCOPES}
+    修复（不用换 token，值不变）：https://github.com/settings/tokens → 点开该 token
+      → 勾上 workflow → Update token → 重跑本脚本"
+  fi
+fi
+
 # token 只出现在这一条命令里，不写进 .git/config
 git push "https://x-access-token:${TOKEN}@github.com/${OWNER}/${REPO_NAME}.git" "HEAD:main" --force-with-lease=main: 2>&1 \
   | sed "s/x-access-token:${TOKEN}@/x-access-token:***@/g" \
