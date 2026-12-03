@@ -1,0 +1,36 @@
+{
+  "name": "pc-parts-dashboard",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "电脑配件价格看板 —— 显卡 / 内存条三市场行情，数据来源 VRAMGlass / Vite + React + Tailwind + ECharts",
+  "scripts": {
+    "dev": "node scripts/sync-data.mjs && vite",
+    "build": "node scripts/sync-data.mjs && vite build",
+    "preview": "vite preview --port 4174",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "fetch:prices": "node scripts/fetch-prices.mjs",
+    "fetch:prices:dry": "node scripts/fetch-prices.mjs --dry-run",
+    "sample": "node scripts/make-sample.mjs",
+    "sync:data": "node scripts/sync-data.mjs"
+  },
+  "dependencies": {
+    "dayjs": "^1.11.13",
+    "echarts": "^5.5.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^14.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@vitest/coverage-v8": "^2.1.9",
+    "autoprefixer": "^10.4.20",
+    "jsdom": "^31.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

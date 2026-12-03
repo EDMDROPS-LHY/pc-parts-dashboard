@@ -1,0 +1,99 @@
+name: fetch-prices
+
+# 每 6 小时抓一次 VRAMGlass 快照，并把「当天的中位价」累积进 data/history.json。
+# 为什么放在 Actions 而不是服务器 cron：
+# 1. key 只存在仓库 Secrets 里，不进代码、不进前端产物；
+# 2. 抓取结果以 commit 形式留痕，价格口径出问题时能直接翻 git 历史；
+# 3. 服务器上不用额外装 Node 环境，也不用动现有天气站的 crontab。
+on:
+  schedule:
+    # UTC 时间；每 6 小时的第 0 分钟。免费额度 50 次/天，这里每轮只用 5 次左右
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      history_limit:
+        description: '补抓历史条数（首次初始化填 10，日常留 0 以免浪费额度）'
+        required: false
+        default: '0'
+
+# 需要写权限才能把抓取结果提交回仓库
+permissions:
+  contents: write
+
+# 同一时间只跑一轮，避免手动触发与定时任务撞车（撞车会双倍消耗额度）
+concurrency:
+  group: fetch-prices
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          # 用默认 token 提交时，后续 push 才能触发 Pages/部署类工作流
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 安装 Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 检查密钥是否存在
+        env:
+          VRAMGLASS_KEY: ${{ secrets.VRAMGLASS_KEY }}
+        run: |
+          if [ -z "${VRAMGLASS_KEY}" ]; then
+            echo "::error::缺少 secrets.VRAMGLASS_KEY，请到仓库 Settings → Secrets and variables → Actions 添加"
+            exit 1
+          fi
+
+      - name: 抓取价格快照
+        env:
+          VRAMGLASS_KEY: ${{ secrets.VRAMGLASS_KEY }}
+        # 脚本内部：先查额度，再打 price-index 与批量 prices，最后累积 history。
+        # 抓不到任何数据时脚本以退出码 1 结束，workflow 会红掉 —— 这正是我们要的可见性。
+        run: node scripts/fetch-prices.mjs --history-limit=${{ github.event.inputs.history_limit || '0' }}
+
+      - name: 校验产物
+        run: |
+          test -s public/data/prices.json || { echo "::error::public/data/prices.json 不存在或为空"; exit 1; }
+          node -e "const d=require('./public/data/prices.json'); if(!Array.isArray(d.items)||d.items.length===0){console.error('::error::prices.json 没有 items');process.exit(1)} console.log('快照型号数：', d.items.length)"
+
+      - name: 提交并推送
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/prices.json data/history.json
+          if git diff --staged --quiet; then
+            echo "数据无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "chore(data): 更新电脑配件价格快照 $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git push
+
+      - name: 汇总
+        if: always()
+        run: |
+          echo "### 抓取结果" >> $GITHUB_STEP_SUMMARY
+          if [ -f public/data/prices.json ]; then
+            node -e "
+              const d = require('./public/data/prices.json');
+              const h = require('./data/history.json');
+              const ok = d.items.reduce((n, i) => n + (i.quotes||[]).filter(q => q.status === 'ok').length, 0);
+              console.log('| 项 | 值 |');
+              console.log('| --- | --- |');
+              console.log('| 快照时间 | ' + d.generatedAt + ' |');
+              console.log('| 型号数 | ' + d.items.length + ' |');
+              console.log('| 可用报价 | ' + ok + ' |');
+              console.log('| 历史点 | ' + ((h.points||[]).length) + ' |');
+              console.log('| 价格指数 | ' + (d.index && d.index.value != null ? d.index.value : '—') + ' |');
+            " >> $GITHUB_STEP_SUMMARY
+          fi

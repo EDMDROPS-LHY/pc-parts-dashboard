@@ -1,0 +1,27 @@
+node_modules/
+dist/
+*.local
+*.tar.gz
+
+# 本地环境变量（VRAMGLASS_KEY 只放这里或 GitHub Secrets，绝不进仓库）
+.env
+.env.*
+!.env.example
+
+# QA / 截图产物
+.qa-shots/
+
+# 构建产物：public/data/history.json 由 data/history.json 复制而来（npm run sync:data）
+public/data/history.json
+
+# 编辑器
+.vscode/
+.idea/
+.DS_Store
+
+# 注意：以下两个文件需要进版本库（Actions 会提交它们），不要忽略
+#   public/data/prices.json   —— Actions 抓取产物，前端优先读它
+#   data/history.json         —— 累积历史（唯一的真相来源）
+# 下面两个是仓库自带的示例数据，同样要进版本库
+#   public/data/sample-prices.json
+#   public/data/sample-history.json
