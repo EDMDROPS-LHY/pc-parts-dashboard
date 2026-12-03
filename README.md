@@ -1,8 +1,14 @@
 # 电脑配件价格看板
 
-显卡与内存条的三市场行情看板：**闲鱼（¥ CNY） / eBay（$ USD） / 日本亚马逊（¥ JPY）**。
-数据来自 [VRAMGlass](https://vramglass.com) 的公开价格指数 API，由 GitHub Actions 每 6 小时抓取一次，
-生成静态 JSON 供前端读取（前端**不直连**第三方接口）。
+**两个数据源、两套口径**的电脑配件行情看板：
+
+| 板块 | 覆盖 | 数据源 | 口径 |
+| --- | --- | --- | --- |
+| 显卡 / 内存条 | GPU、内存条 | [VRAMGlass](https://vramglass.com) | 三市场（闲鱼 ¥ CNY / eBay $ USD / 日亚 ¥ JPY）**在售要价中位数**，每 6 小时 |
+| 全品类配件行情 | CPU、主板、固态、电源、机箱、散热、显示器、键盘、鼠标、耳机 | [PCPartPicker](https://pcpartpicker.com)（经 [api.sh](https://api.sh)） | **美国零售最低价（USD）**，每 12 小时 |
+
+两个源的分工与口径差异见「[七、数据口径与来源声明](#七数据口径与来源声明)」——**不可混用**。
+抓取都在 GitHub Actions 里完成，前端只读构建进 `dist` 的静态 JSON（前端**不直连**任何第三方接口）。
 
 线上路径：`http://<服务器IP>/pc/` —— 与同机的「中国城市气象数据看板」（占用 `/`）并存，互不影响。
 
@@ -18,9 +24,14 @@
 | 型号价格表 | 型号搜索 + 品牌筛选（NVIDIA / AMD / Intel）+ 排序（价格 / 24h 涨跌 / 显存），展示中位价、24h 变化、在售条数；点击行选中 |
 | 选中型号详情 | 30 / 90 天价格趋势图（ECharts）+ 显存 / 带宽 / 每 GB 单价 / q1–q3 价格区间 + 「去 VRAMGlass 查看」外链 |
 | 内存专区 | DDR4 / DDR5 分组卡片（容量 / 频率 / 桌面 or 服务器 / 每 GB 单价）+ 气泡图（X=容量，Y=每 GB 单价，气泡大小=总价，颜色按代际） |
-| 状态处理 | 骨架屏、错误条 + 重试、示例数据琥珀提示条、某市场无报价时的「该市场暂无报价」空态 |
+| 全品类配件行情 | 全宽板块：10 个分类 Tab（核心配件 / 外设两组，横向可滚动）+ 型号搜索（型号名 / 品牌 / 规格值）+ 品牌下拉（按分类动态生成）+ 4 种排序（热度 / 价格↑ / 价格↓ / 评分）+ 3–4 列动态规格 + 美元价格 + 涨跌（涨红跌绿）+ 星级评分 + PCPartPicker 外链；手机改成卡片列表 |
+| 状态处理 | 骨架屏、错误条 + 重试、示例数据琥珀提示条、某市场无报价时的「该市场暂无报价」空态、某配件分类无数据时的「该分类暂无数据」空态 |
 
-响应式：桌面三栏（≳1280px）→ 平板两栏（≳1024px）→ 手机单列。
+> 「全品类配件行情」刻意**独立成块**而不是塞进三栏：它的口径是「美国零售价 USD」，
+> 与上方「三市场在售要价中位数」不同，混排会让人误以为都是国内价。
+> 板块标题与页脚都明确标注口径，且该板块**不参与**市场切换、不进涨跌榜、不做汇率换算。
+
+响应式：桌面三栏（≳1280px）→ 平板两栏（≳1024px）→ 手机单列；配件板块桌面用表格、手机用卡片。
 
 ## 二、技术栈
 
@@ -28,7 +39,7 @@
 - Tailwind CSS 3（深色科技风：`bg-slate-950`、`panel` 卡片、`brand` 青蓝强调色、`tnum` 等宽数字）
 - ECharts 5（按需引入 + 单独分包）
 - Vitest 2（单元测试 + SSR 冒烟 + jsdom 交互）
-- 数据管道：Node 22 脚本 + GitHub Actions
+- 数据管道：Node 22 脚本 + GitHub Actions（两个 workflow、两个数据源，互不依赖）
 
 ## 三、本地运行
 
@@ -41,17 +52,22 @@ npm run dev
 其他命令：
 
 ```bash
-npm test              # 跑全部测试（当前 138 例）
+npm test              # 跑全部测试（当前 239 例 / 8 个文件）
 npm run build         # 产物输出到 dist/，资源前缀 /pc/
 npm run preview       # 预览构建产物：http://localhost:4174/pc/
-npm run sample        # 重新生成示例数据（固定种子，结果可复现）
-npm run fetch:prices:dry   # 只打印将要请求的 URL 与额度消耗，不发请求
+npm run sample        # 重新生成示例数据（显卡/内存 + 全品类配件，固定种子，结果可复现）
+npm run fetch:prices:dry       # 只打印将要请求的 URL 与额度消耗，不发请求
+npm run fetch:components:dry   # 同上（全品类配件，10 个分类 × 1 页）
 ```
 
-## 四、数据接入三步
+## 四、数据接入（两个 key，互相独立）
 
-> 没有 API key 也能把站点跑起来 —— 会自动使用仓库内置的示例数据
-> （`public/data/sample-prices.json`），页面顶部显示「当前展示示例数据」琥珀条。
+> 两个 key 都**不是必需的**：没有 key 也能把站点跑起来 —— 会自动使用仓库内置的示例数据
+> （`public/data/sample-prices.json`、`public/data/sample-components.json`），
+> 页面顶部与配件板块内分别显示「示例数据」提示。
+> 两个源互不依赖：只配 `VRAMGLASS_KEY` 时显卡/内存是真实数据、配件是示例数据，反之亦然。
+
+### A. 显卡 / 内存：VRAMGlass
 
 **① 拿 key**
 
@@ -84,6 +100,31 @@ export VRAMGLASS_KEY=你的key          # Windows Git Bash：export；PowerShell
 node scripts/fetch-prices.mjs --history-limit=10
 ```
 
+### B. 全品类配件：api.sh（PCPartPicker）
+
+**① 拿 key**
+
+到 <https://api.sh> 注册，创建 API key。免费额度：**1000 credits/月，1 credit / 次请求**。
+本设计只用 `GET /pcpartpicker/v1/products`（认证头是 `x-api-key`，不是 `Authorization: Bearer`）。
+
+**② 把 key 放进 GitHub Secrets，再手动跑一次**
+
+- 仓库 → `Settings` → `Secrets and variables` → `Actions` → `New repository secret`，Name：`APISH_KEY`
+- 仓库 → `Actions` → 左侧选 `fetch-components` → `Run workflow`（`only` 留空 = 全部 10 个分类，
+  调试时可填 `cpu,case` 只跑两类）
+
+跑完会看到 Actions 自动提交 `public/data/components.json`。
+
+```bash
+export APISH_KEY=你的key
+node scripts/fetch-components.mjs                       # 全部 10 个分类
+node scripts/fetch-components.mjs --only=cpu,case       # 只跑指定分类（调试）
+node scripts/fetch-components.mjs --dry-run             # 只打印 URL，不发请求、不消耗额度
+```
+
+> 为什么 VRAMGlass 不能覆盖这些配件：它的型号库只有显卡、整机与内存条，其余配件压根没有数据。
+> 所以新增第二个源，而不是硬扩第一个源。
+
 ---
 
 ## 五、数据管道
@@ -107,11 +148,44 @@ npm run build → scripts/sync-data.mjs 把 data/history.json 复制进 public/d
 
 额度预算：每轮约 5 次（usage 0 + index 1 + 批量 4），一天 4 轮 ≈ 20 次，安全落在 50 次/天以内。
 
+### 第二条管道：全品类配件（每 12 小时）
+
+```
+GitHub Actions（每 12 小时，cron: 0 */12 * * *）
+        │  APISH_KEY（Secrets）
+        ▼
+scripts/fetch-components.mjs
+        │  GET https://api.api.sh/pcpartpicker/v1/products?category=<c>&page=1
+        │  认证头 x-api-key；10 个分类各 1 页（不翻页）
+        ▼
+public/data/components.json   最新快照（前端优先读，失败回退 sample-components.json）
+```
+
+| 项 | 计算 | 数值 |
+| --- | --- | --- |
+| 单轮请求 | 10 分类 × 1 页 | 10 次 = 10 credits |
+| 每天 | 2 轮（每 12 小时） | 20 次/天 |
+| 每月 | 20 × 30 | ≈ 600 credits/月 |
+| 免费额度 | — | 1000 credits/月（**留 400 余量**给重试 / 手动 run / 临时加抓） |
+
+**涨跌怎么算**：脚本读取仓库里已有的 `public/data/components.json`，把上一次每个商品的
+`price` 作为基准，本次算出 `prevPrice` 与 `change = (price - prevPrice) / prevPrice`（保留 4 位小数）。
+首次运行没有基准 → `prevPrice: null, change: null`，页面显示「—」而不是 0%。
+
+**容错设计（配件管道）**
+
+- 无 `APISH_KEY` → 打印注册 + 配 Secrets 的三步指引，退出码 1，**不写任何文件**
+- 5xx / 网络错误 → 指数退避重试 2 次；429 → 等 5 秒重试一次
+- 401 / 403 / 400 → 直接失败（key 错或参数错，重试没有意义）
+- **单分类失败只记录并跳过**：有上一次数据时沿用旧块（保留原 `fetchedAt` + `carriedOver: true`），
+  不让一次抖动把整块 Tab 从页面抹掉
+- 所有分类都失败 → 退出码 1，不写文件，线上快照保持原样
+- 产物结构校验（至少一个分类有商品、`source.currency === 'USD'`）在写盘前与 workflow 里各做一次
+
 **为什么不天天调 `/history` 端点**：那个端点「一个型号 × 一个市场」各扣一次额度，30 个型号 × 3 市场 =
 90 次/轮，一轮就把额度打光。所以趋势图靠**本地累积快照**（每天一个点），API 的历史只在初始化时补一次底。
 
-**容错设计**
-
+**容错设计（显卡 / 内存管道）**
 - 无 `VRAMGLASS_KEY` → 打印三步修复指引，退出码 1，**不写任何文件**（线上快照保持原样）
 - 429 → 读 `Retry-After` 等待后重试
 - 5xx → 指数退避重试 2 次
@@ -161,8 +235,9 @@ curl -I http://127.0.0.1/       # 天气站仍是 200
 
 ### 数据同步（仓库 → 服务器，**必须做**）
 
-`upload.sh` 只把**构建产物**推上去；`prices.json` / `history.json` 是 Actions 每 6 小时更新并
-commit 回仓库的，**服务器不会自己变** —— 不装这一层，线上会一直显示示例数据，管道就是断的。
+`upload.sh` 只把**构建产物**推上去；`prices.json` / `history.json`（每 6 小时）与
+`components.json`（每 12 小时）都是 Actions 更新并 commit 回仓库的，**服务器不会自己变** ——
+不装这一层，线上会一直显示示例数据，管道就是断的。
 
 ```bash
 # 服务器 cron 每 6 小时从 GitHub raw 拉一次（推荐；机器上不存任何 GitHub 凭据）
@@ -175,14 +250,15 @@ bash deploy/sync-data.sh 8.138.223.58 <owner>/<repo> [branch] [用户名] [SSH�
 1. 把同步脚本装到 `/usr/local/bin/pc-parts-sync-data.sh`（`755 root:root`）
 2. 装 `/etc/cron.d/pc-parts-sync`：`17 */6 * * *`（**错开整点**，避开 Actions 的执行窗口；重装整文件覆盖，天然幂等）
 3. **立刻手动跑一次**并打印结果（拉到多少字节、JSON 是否合法）
-4. 只写 `/var/www/pc-parts/data/` 与上述两个文件 —— 不碰天气站、不改 nginx、不重启服务
+4. 只写 `/var/www/pc-parts/data/` 与上述三个文件 —— 不碰天气站、不改 nginx、不重启服务
 
 服务器上的同步逻辑（无人值守，所以处处保守）：
 
-- `curl -fsS --max-time 30` 拉 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/public/data/prices.json`
-- 先写同目录的 `.prices.json.tmp`，**校验是合法 JSON**（优先 `python3 -c 'import json'`，无 python3 时退化为「首字符 `{`、末字符 `}`」）后
+- `curl -fsS --max-time 30` 依次拉 `prices.json`、`components.json`、`history.json`
+- 先写同目录的 `.<name>.tmp`，**校验是合法 JSON**（优先 `python3 -c 'import json'`，无 python3 时退化为「首字符 `{`、末字符 `}`」）后
   才 `mv` 原子替换；校验失败就删临时文件并以非 0 退出，**绝不覆盖现有文件**
-- `history.json` 404 视为「历史尚未生成」→ 跳过，不算失败（趋势图会自己空态降级）
+- `history.json` / `components.json` 404 视为「尚未生成」→ SKIP 跳过，不算失败
+  （前者是历史还没累积，后者是还没配 `APISH_KEY`，两种都属正常，前端会各自回退示例数据）
 - 日志 `/var/log/pc-parts-sync.log`，自动只留最近 500 行
 
 **前提**：仓库必须是 **public** —— `raw.githubusercontent.com` 只对公开仓库匿名可读。
@@ -202,49 +278,90 @@ curl -I https://raw.githubusercontent.com/<owner>/<repo>/main/public/data/prices
 
 ## 七、数据口径与来源声明
 
+### 两个源的分工（**不可混用**）
+
+| | VRAMGlass | PCPartPicker（via api.sh） |
+| --- | --- | --- |
+| 覆盖 | 显卡、内存条 | CPU、主板、固态、电源、机箱、散热、显示器、键盘、鼠标、耳机 |
+| 市场 | 闲鱼 / eBay 美国 / 日本亚马逊 | **仅美国零售** |
+| 口径 | 在售要价的**中位数**（非成交价），含 `q1–q3` 区间 | 美国零售**最低价**（单个数字，无区间、无样本量） |
+| 货币 | CNY / USD / JPY，**不换算** | **USD 单一货币，不换算** |
+| 更新 | 每 6 小时 | 每 12 小时 |
+| 涨跌 | 上游给的 `change_24h` | 本站自己算：本次价 vs 上一次快照价 |
+| 前端位置 | 三栏主体（指数 / 价格表 / 内存专区） | 全宽「全品类配件行情」板块 |
+
+**为什么不能合并成一张表**：两边货币不同、市场不同、统计口径也不同（中位数要价 vs 最低零售价）。
+把它们放同一列比较，等于拿「闲鱼二手要价」和「美亚全新最低价」当同一个数，结论必然是错的。
+所以后端输出两个文件、前端两个板块，各自标注口径。
+
+### 显卡 / 内存（VRAMGlass）
+
 - 来源：[VRAMGlass](https://vramglass.com)（`https://api.vramglass.com/v1`），数据取自 **eBay 美国 / 闲鱼 / 日本亚马逊**
 - 口径：展示的是**在售要价的中位数**，**不是成交价**；区间为四分位 `q1–q3`；`sample_count` 为该市场的在售条数
 - 频率：上游每 6 小时更新一次，本站同步节奏一致
 - 货币：三个市场各自本币计价，**不做汇率换算**；跨市场比较请用「每 GB 美元单价」（`per_gb_usd`）
 - 涨跌：`change_24h` 为小数（`0.03` = `+3%`），页面按**涨红跌绿**着色
 - 引用：每个型号的详情卡都有「去 VRAMGlass 查看」链接，回链到上游型号页 / 购买页
+
+### 全品类配件（PCPartPicker via api.sh）
+
+- 来源：[PCPartPicker](https://pcpartpicker.com) 商品数据，经 [api.sh](https://api.sh) 转发（`https://api.api.sh/pcpartpicker/v1/products`）
+- 口径：**美国零售最低价（USD）**，不含运费、税费、运费险；不做汇率换算、不与国内行情对标
+- 规格：每个分类 3–4 列关键规格（CPU 核心数/频率/TDP，主板芯片组/插槽/板型…），
+  由 `scripts/component-categories.js` 的映射表把上游英文键转成中文表头，**缺字段只少一列、不报错**
+- 涨跌：**本站自算**（本次最低价 vs 上一次快照最低价，保留 4 位小数）；首次快照与本次无报价都显示「—」
+- 引用：每行右侧有外链图标，回链到 PCPartPicker 商品页
+- 覆盖范围有限：**每个分类只取第 1 页（≤100 条，按热度排序）**，不是全库；这是额度与页面可用性的折中
+
 - 本站只呈现聚合价格统计，不展示卖家个人信息，也不提供代购或交易功能
 
 ## 八、目录结构
 
 ```
 pc-parts-dashboard/
-├── .github/workflows/fetch-prices.yml   # 每 6 小时抓取 + 自动提交数据
+├── .github/workflows/
+│   ├── fetch-prices.yml                 # 每 6 小时抓 VRAMGlass（显卡 / 内存）+ 自动提交
+│   └── fetch-components.yml             # 每 12 小时抓 PCPartPicker（全品类配件）+ 自动提交
 ├── data/
 │   └── history.json                     # 累积历史（唯一真相源，保留 180 天）
 ├── public/data/
-│   ├── sample-prices.json               # 示例快照（无 key 时的兜底）
-│   └── sample-history.json              # 示例 30 天历史
+│   ├── sample-prices.json               # 显卡/内存示例快照（无 key 时的兜底）
+│   ├── sample-history.json              # 示例 30 天历史
+│   ├── sample-components.json           # 全品类配件示例快照（10 分类 / 124 商品）
+│   └── components.json                  # 配件真实快照（Actions 产出，前端优先读它）
 ├── scripts/
-│   ├── hardware-ids.js                  # 型号 id 清单 + 兜底元信息（唯一维护点）
-│   ├── fetch-prices.mjs                 # 抓取脚本（额度预算 / 重试 / 404 隔离 / 历史合并）
-│   ├── make-sample.mjs                  # 示例数据生成器（固定种子）
+│   ├── hardware-ids.js                  # 显卡/内存型号 id 清单 + 兜底元信息（唯一维护点）
+│   ├── component-categories.js          # 全品类配件分类 + 规格字段映射（唯一维护点）
+│   ├── lib/components-core.js           # 抓取脚本纯函数层（涨跌 / specs 映射 / 品牌推断 / 并发池）
+│   ├── fetch-prices.mjs                 # VRAMGlass 抓取（额度预算 / 重试 / 404 隔离 / 历史合并）
+│   ├── fetch-components.mjs             # PCPartPicker 抓取（10 分类 / 重试 / 沿用旧块）
+│   ├── make-sample.mjs                  # 显卡/内存示例数据生成器（固定种子）
+│   ├── make-sample-components.mjs       # 配件示例数据生成器（走同一套 specs 映射）
 │   └── sync-data.mjs                    # 构建前把 data/history.json 复制进 public/data/
 ├── src/
-│   ├── App.jsx                          # 状态编排 + 三栏布局
+│   ├── App.jsx                          # 状态编排 + 三栏布局 + 配件板块挂载
 │   ├── api/
 │   │   ├── prices.js                    # 读静态 JSON + 内存缓存 + 示例数据回退
+│   │   ├── components.js                # 配件快照加载 + buildComponentView（筛选/排序）
 │   │   ├── normalize.js                 # prices.json → 页面模型（按市场切行、涨跌榜、分组）
 │   │   ├── validate.js                  # 快照结构校验（前端与脚本共用）
 │   │   └── prefs.js                     # localStorage：市场 / 选中型号
 │   ├── lib/history.js                   # 历史累积 / 同日去重 / 180 天裁剪 / 取趋势序列
-│   ├── hooks/usePrices.js               # 加载状态机
+│   ├── hooks/
+│   │   ├── usePrices.js                 # 显卡/内存加载状态机
+│   │   └── useComponents.js             # 配件加载状态机（独立错误位）
 │   ├── components/                      # Header / MarketTabs / IndexCard / MoversBoard /
 │   │                                    # PartsTable / DetailPanel / TrendChart /
 │   │                                    # MemorySection / MemoryBubbleChart / ChartBase /
-│   │                                    # ErrorBar / SampleBanner / Skeleton / Footer
-│   ├── utils/money.js                   # 三货币格式化 / 涨红跌绿 / 时间格式化
+│   │                                    # ComponentsSection / ErrorBar / SampleBanner /
+│   │                                    # Skeleton / Footer
+│   ├── utils/money.js                   # 三货币格式化 / formatUsd / 涨红跌绿 / 时间格式化
 │   └── index.css                        # Tailwind + 深色主题组件类
 ├── deploy/
 │   ├── nginx.conf                       # /pc/ 子路径片段（含 alias 等三个坑的规避说明）
 │   ├── upload.sh                        # 原子部署脚本（不改 nginx、不碰天气站）
 │   └── sync-data.sh                     # 安装「服务器 cron 从 GitHub raw 同步行情」这一层
-└── vite.config.js                       # base: '/pc/' + 分包 + vitest 配置
+└── vite.config.js                       # base: '/pc/' + 分包 + vitest 配置（含 scripts 单测）
 ```
 
 ## 九、测试
@@ -257,16 +374,33 @@ npm test
 
 - 数据归一化：多市场取值、`status !== 'ok'` 过滤、字段缺失兜底、每 GB 单价
 - 涨跌榜排序与**涨红跌绿**映射（含「0.0% 不该配红箭头」的精度对齐）
-- 三货币格式化（CNY 0 位 / USD 2 位 / JPY 0 位 + 符号 + 千分位）
+- 三货币格式化（CNY 0 位 / USD 2 位 / JPY 0 位 + 符号 + 千分位）+ `formatUsd`
 - 历史合并：同日去重、180 天裁剪、乱序输入排序、长期停更不裁空
 - 市场切换后价格取值正确（同一型号在三个市场分别取各自的值）
 - 组件 SSR 冒烟（含示例数据结构）+ jsdom 交互（切市场 / 搜索 / 品牌筛选 / 选中 / 30·90 天切换）
+- **全品类配件视图**：`buildComponentView` 的分类切换 / 品牌（含「旧品牌在新分类不存在时静默退回全部」）/
+  搜索（大小写、首尾空格、命中规格值）/ 四种排序（**无报价的行永远排最后**）/ 空数据 / 字段缺失兜底
+- **抓取脚本纯函数**（`scripts/lib/components-core.js`）：涨跌计算（首次无基准、上次为 0、本次无报价、持平 0%）、
+  specs 映射（缺键不抛错、候选键、空值跳过）、品牌推断、分类配置自检、并发池顺序与并发上限
+- **配件板块组件**：SSR（有数据 / 空态 / 示例提示 / 骨架 / 错误重试 / 外链 `rel`）+ jsdom
+  （切分类 Tab、按型号与规格搜索、品牌下拉、价格↑↓ / 热度 / 评分排序、分类 `sortHint` 生效）
+
+当前：**8 个测试文件 / 239 个用例**（基线 6 / 138 + 新增 2 个文件 83 例 + 既有文件新增 18 例）。
 
 ## 十、已知限制
 
 - **没有 key 时只能看到示例数据**：数值由脚本生成，页面会用琥珀条明确标注「不是真实行情」
+  （配件板块的提示在板块内部，不与顶部大横幅重复）
 - **历史从零开始累积**：日常趋势靠本地快照，刚部署的头 1–2 天趋势图会显示「历史累积中」；
   想要立刻有曲线，请在 Actions 首次运行时把 `history_limit` 设为 10
 - **不做汇率换算**：三市场各自本币，跨市场只看每 GB 美元单价
 - **型号清单是静态的**：增删型号要改 `scripts/hardware-ids.js`；接口对未知 id 返回 404 时脚本会跳过，不会中断
 - **免费额度 50 次/天**：手动频繁重跑 Actions 会挤占定时任务的额度；`concurrency` 已防止并发重复消耗
+- **配件只有美国零售价**：没有中国站数据，因此该板块不参与市场切换、不进涨跌榜、不做汇率换算；
+  页面已明确标注「美国零售价 · USD」，实际购买还需自行考虑海淘运费与税费
+- **配件每个分类只取第 1 页**（≤100 条，上游按热度排序）：不是全库，冷门型号可能查不到；
+  需要更多就翻页 —— 但每页 1 credit，翻页前先算额度
+- **配件涨跌是「相邻两次快照」的差**（12 小时粒度），文案上写「涨跌」而不是「24h 涨跌」；
+  首次抓取时所有商品都是「—」，要等第二轮才有变化值
+- **配件规格列由上游键名决定**：PCPartPicker 偶尔改键名，缺字段只会让某列显示「—」而不会报错；
+  映射表在 `scripts/component-categories.js`，补一行候选键即可

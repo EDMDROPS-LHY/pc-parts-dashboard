@@ -16,6 +16,7 @@ import {
   formatPerGb,
   formatPercent,
   formatRelativeTime,
+  formatUsd,
   toNumber,
 } from './money.js';
 
@@ -160,6 +161,19 @@ describe('时间格式化（固定 UTC+8，不受运行环境时区影响）', (
     // 未来时间（时钟漂移）降级为「刚刚」，不显示负号
     expect(formatRelativeTime(now + 60 * 1000, now)).toBe('刚刚');
     expect(formatRelativeTime(null, now)).toBe('—');
+  });
+});
+
+describe('美元单币种格式化（全品类配件板块专用）', () => {
+  it('固定 2 位小数与 $ 符号', () => {
+    expect(formatUsd(444)).toBe('$444.00');
+    expect(formatUsd(1499.5)).toBe('$1,499.50');
+  });
+
+  it('缺值 / 非法值返回占位符（页面不能出现 $NaN）', () => {
+    expect(formatUsd(null)).toBe('—');
+    expect(formatUsd(undefined)).toBe('—');
+    expect(formatUsd('N/A')).toBe('—');
   });
 });
 

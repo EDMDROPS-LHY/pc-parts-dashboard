@@ -1,0 +1,382 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  COMPONENTS_PATH,
+  SAMPLE_COMPONENTS_PATH,
+  SORT_MODES,
+  buildComponentView,
+  clearComponentsCache,
+  filterComponentRows,
+  isValidComponentsDoc,
+  loadComponents,
+  normalizeComponentCategory,
+  normalizeComponentItem,
+  sortComponentRows,
+} from './components.js';
+
+/**
+ * 全品类配件数据层测试（src/api/components.js）。
+ *
+ * 重点不是「渲染得好不好看」，而是三条容易在真实数据上翻车的规则：
+ * 1. 无报价（price 为 null）的行必须永远排最后 —— 把 null 当 0 会让 0 美元机箱排到最便宜；
+ * 2. 切分类后品牌筛选不能把整张表清空（品牌是动态集合，旧品牌在新分类里不存在）；
+ * 3. 字段缺失只能降级为占位符，绝不抛错、绝不出现 NaN。
+ */
+
+/** 与真实快照结构一致的测试文档 */
+const DOC = {
+  generatedAt: '2025-01-10T06:00:00.000Z',
+  source: { name: 'PCPartPicker', via: 'api.sh', url: 'https://pcpartpicker.com', region: 'us', currency: 'USD' },
+  note: '美国零售价（最低价），非中国行情，不含运费税费',
+  categories: [
+    {
+      key: 'cpu',
+      name: 'CPU',
+      group: 'core',
+      sortHint: 'popular',
+      specLabels: ['核心数', 'TDP'],
+      total: 1441,
+      count: 3,
+      fetchedAt: '2025-01-10T05:00:00.000Z',
+      items: [
+        {
+          id: 'cpu-9800x3d',
+          name: 'AMD Ryzen 7 9800X3D',
+          url: 'https://pcpartpicker.com/product/cpu-9800x3d/',
+          image: '',
+          price: 444,
+          prevPrice: 450,
+          change: -0.0133,
+          rating: 4.9,
+          ratingCount: 512,
+          brand: 'AMD',
+          specs: { 核心数: '8', TDP: '120 W' },
+        },
+        {
+          id: 'cpu-14600k',
+          name: 'Intel Core i5-14600K',
+          url: '',
+          price: 219,
+          prevPrice: 219,
+          change: 0,
+          rating: 4.7,
+          ratingCount: 1200,
+          brand: 'Intel',
+          specs: { 核心数: '14', TDP: '125 W' },
+        },
+        {
+          id: 'cpu-12400f',
+          name: 'Intel Core i5-12400F',
+          url: '',
+          price: null,
+          prevPrice: 109,
+          change: null,
+          rating: 4.6,
+          ratingCount: 1500,
+          brand: 'Intel',
+          specs: { 核心数: '6' },
+        },
+      ],
+    },
+    {
+      key: 'monitor',
+      name: '显示器',
+      group: 'core',
+      sortHint: 'price-asc',
+      specLabels: ['尺寸', '分辨率'],
+      total: 820,
+      count: 2,
+      items: [
+        { id: 'mon-a', name: 'LG 27GP850-B', price: 296, prevPrice: 309, change: -0.0421, rating: 4.6, ratingCount: 980, brand: 'LG', specs: { 尺寸: '27"', 分辨率: '2560 x 1440' } },
+        { id: 'mon-b', name: 'AOC 24G2', price: 149, prevPrice: 159, change: -0.0629, rating: 4.6, ratingCount: 1100, brand: 'AOC', specs: { 尺寸: '24"', 分辨率: '1920 x 1080' } },
+      ],
+    },
+    {
+      key: 'keyboard',
+      name: '键盘',
+      group: 'peripheral',
+      sortHint: 'rating',
+      specLabels: ['类型', '连接方式'],
+      total: 640,
+      count: 1,
+      items: [
+        { id: 'kb-a', name: 'Keychron Q1 Pro', price: 199, prevPrice: 199, change: 0, rating: 4.7, ratingCount: 420, brand: 'Keychron', specs: { 类型: 'Mechanical', 连接方式: 'Wireless' } },
+      ],
+    },
+  ],
+};
+
+describe('normalizeComponentItem / normalizeComponentCategory', () => {
+  it('完整字段原样保留', () => {
+    const item = normalizeComponentItem(DOC.categories[0].items[0]);
+    expect(item).toMatchObject({
+      id: 'cpu-9800x3d',
+      name: 'AMD Ryzen 7 9800X3D',
+      price: 444,
+      prevPrice: 450,
+      change: -0.0133,
+      rating: 4.9,
+      ratingCount: 512,
+      brand: 'AMD',
+    });
+    expect(item.specs).toEqual({ 核心数: '8', TDP: '120 W' });
+  });
+
+  it('字段缺失 / 脏值一律降级，不抛错不产生 NaN', () => {
+    const item = normalizeComponentItem({ id: 'x', name: '', price: 'N/A', change: undefined, specs: null });
+    expect(item.name).toBe('x');
+    expect(item.price).toBeNull();
+    expect(item.change).toBeNull();
+    expect(item.brand).toBe('其他');
+    expect(item.specs).toEqual({});
+    expect(Number.isNaN(item.price)).toBe(false);
+  });
+
+  it('没有 id 的条目直接丢弃（无法去重，也无法做涨跌基准）', () => {
+    expect(normalizeComponentItem({ name: 'x' })).toBeNull();
+    expect(normalizeComponentItem(null)).toBeNull();
+  });
+
+  it('快照没给 specLabels 时从商品规格键推导，表头不会整列消失', () => {
+    const category = normalizeComponentCategory({
+      key: 'case',
+      name: '机箱',
+      group: 'peripheral',
+      items: [{ id: 'c1', specs: { 类型: 'ATX' } }],
+    });
+    expect(category.specLabels).toEqual(['类型']);
+    expect(category.groupLabel).toBe('外设');
+    expect(category.sortHint).toBe('popular');
+  });
+
+  it('分类缺 key 时返回 null（不生成无名 Tab）', () => {
+    expect(normalizeComponentCategory({ name: '空分类' })).toBeNull();
+  });
+});
+
+describe('filterComponentRows', () => {
+  const rows = DOC.categories[0].items.map(normalizeComponentItem);
+
+  it('品牌为 all 时不过滤', () => {
+    expect(filterComponentRows(rows, { brand: 'all' })).toHaveLength(3);
+    expect(filterComponentRows(rows, {})).toHaveLength(3);
+  });
+
+  it('按品牌过滤', () => {
+    const intel = filterComponentRows(rows, { brand: 'Intel' });
+    expect(intel.map((row) => row.id)).toEqual(['cpu-14600k', 'cpu-12400f']);
+  });
+
+  it('搜索忽略大小写与首尾空格', () => {
+    expect(filterComponentRows(rows, { query: '  9800X3D  ' }).map((row) => row.id)).toEqual(['cpu-9800x3d']);
+    expect(filterComponentRows(rows, { query: 'intel' }).map((row) => row.id)).toEqual(['cpu-14600k', 'cpu-12400f']);
+  });
+
+  it('搜索能匹配规格值（用户会搜 AM5 / DDR5 / 165 Hz 这类词）', () => {
+    expect(filterComponentRows(rows, { query: '120 w' }).map((row) => row.id)).toEqual(['cpu-9800x3d']);
+  });
+
+  it('品牌与搜索同时生效（交集）', () => {
+    expect(filterComponentRows(rows, { brand: 'Intel', query: '14600' }).map((row) => row.id)).toEqual(['cpu-14600k']);
+  });
+
+  it('无匹配时返回空数组而不是原数组', () => {
+    expect(filterComponentRows(rows, { query: 'zzz' })).toEqual([]);
+  });
+});
+
+describe('sortComponentRows', () => {
+  const rows = DOC.categories[0].items.map(normalizeComponentItem);
+  const ids = (list) => list.map((row) => row.id);
+
+  it('价格升序：无报价的永远排最后（不能当 0 混进最便宜）', () => {
+    expect(ids(sortComponentRows(rows, 'price-asc'))).toEqual(['cpu-14600k', 'cpu-9800x3d', 'cpu-12400f']);
+  });
+
+  it('价格降序：无报价的依然排最后', () => {
+    expect(ids(sortComponentRows(rows, 'price-desc'))).toEqual(['cpu-9800x3d', 'cpu-14600k', 'cpu-12400f']);
+  });
+
+  it('评分降序：评分高的在前，无报价的仍沉底', () => {
+    expect(ids(sortComponentRows(rows, 'rating'))).toEqual(['cpu-9800x3d', 'cpu-14600k', 'cpu-12400f']);
+  });
+
+  it('热度排序按评价数降序，无报价的沉底', () => {
+    expect(ids(sortComponentRows(rows, 'popular'))).toEqual(['cpu-14600k', 'cpu-9800x3d', 'cpu-12400f']);
+  });
+
+  it('非法排序模式退回热度，不抛错', () => {
+    expect(ids(sortComponentRows(rows, 'whatever'))).toEqual(ids(sortComponentRows(rows, 'popular')));
+  });
+
+  it('不修改入参数组（纯函数）', () => {
+    const input = rows.slice();
+    sortComponentRows(input, 'price-asc');
+    expect(ids(input)).toEqual(['cpu-9800x3d', 'cpu-14600k', 'cpu-12400f']);
+  });
+});
+
+describe('buildComponentView', () => {
+  it('默认取第一个分类，并透传来源与口径说明', () => {
+    const view = buildComponentView(DOC, {});
+    expect(view.activeCategory.key).toBe('cpu');
+    expect(view.rows).toHaveLength(3);
+    expect(view.currency).toBe('USD');
+    expect(view.note).toContain('美国零售价');
+    expect(view.source.name).toBe('PCPartPicker');
+    expect(view.generatedAt).toBe('2025-01-10T06:00:00.000Z');
+  });
+
+  it('分类 Tab 数据带分组与条数，顺序与快照一致', () => {
+    const view = buildComponentView(DOC, {});
+    expect(view.categories.map((category) => category.key)).toEqual(['cpu', 'monitor', 'keyboard']);
+    expect(view.categories[0]).toMatchObject({ name: 'CPU', group: 'core', groupLabel: '核心配件', count: 3 });
+    expect(view.categories[2].groupLabel).toBe('外设');
+  });
+
+  it('指定分类生效；未知分类退回第一个（不留空白板块）', () => {
+    expect(buildComponentView(DOC, { categoryKey: 'monitor' }).activeCategory.key).toBe('monitor');
+    expect(buildComponentView(DOC, { categoryKey: 'gpu' }).activeCategory.key).toBe('cpu');
+  });
+
+  it('分类的 sortHint 作为默认排序（显示器是 price-asc）', () => {
+    const view = buildComponentView(DOC, { categoryKey: 'monitor' });
+    expect(view.sort).toBe('price-asc');
+    expect(view.rows.map((row) => row.id)).toEqual(['mon-b', 'mon-a']);
+  });
+
+  it('显式 sort 覆盖 sortHint', () => {
+    const view = buildComponentView(DOC, { categoryKey: 'monitor', sort: 'price-desc' });
+    expect(view.rows.map((row) => row.id)).toEqual(['mon-a', 'mon-b']);
+  });
+
+  it('品牌下拉是当前分类的品牌动态集合', () => {
+    expect(buildComponentView(DOC, {}).brands).toEqual(['AMD', 'Intel']);
+    expect(buildComponentView(DOC, { categoryKey: 'monitor' }).brands).toEqual(['AOC', 'LG']);
+  });
+
+  it('切分类后旧品牌不存在时静默退回「全部」，不显示空表', () => {
+    const view = buildComponentView(DOC, { categoryKey: 'cpu', brand: 'LG' });
+    expect(view.brand).toBe('all');
+    expect(view.rows).toHaveLength(3);
+  });
+
+  it('搜索无结果时 filteredEmpty 为 true，但 hasItems 说明该分类本身有数据', () => {
+    const view = buildComponentView(DOC, { query: 'zzz' });
+    expect(view.rows).toEqual([]);
+    expect(view.filteredEmpty).toBe(true);
+    expect(view.hasItems).toBe(true);
+    expect(view.totalRows).toBe(3);
+  });
+
+  it('统计有报价条数（null 价格不计入）', () => {
+    expect(buildComponentView(DOC, {}).quotedCount).toBe(2);
+  });
+
+  it('空数据 / null 输入返回空视图而不抛错', () => {
+    [null, undefined, {}, { categories: [] }].forEach((input) => {
+      const view = buildComponentView(input, {});
+      expect(view.categories).toEqual([]);
+      expect(view.activeCategory).toBeNull();
+      expect(view.rows).toEqual([]);
+      expect(view.specLabels).toEqual([]);
+      expect(view.hasItems).toBe(false);
+      expect(view.currency).toBe('USD');
+    });
+  });
+
+  it('规格列直接用快照里的 specLabels 顺序', () => {
+    expect(buildComponentView(DOC, {}).specLabels).toEqual(['核心数', 'TDP']);
+    expect(buildComponentView(DOC, { categoryKey: 'monitor' }).specLabels).toEqual(['尺寸', '分辨率']);
+  });
+});
+
+describe('isValidComponentsDoc', () => {
+  it('接受至少一个分类且有商品的快照', () => {
+    expect(isValidComponentsDoc(DOC)).toBe(true);
+  });
+
+  it('拒绝空壳快照', () => {
+    expect(isValidComponentsDoc(null)).toBe(false);
+    expect(isValidComponentsDoc({})).toBe(false);
+    expect(isValidComponentsDoc({ categories: [] })).toBe(false);
+    expect(isValidComponentsDoc({ categories: [{ key: 'cpu', items: [] }] })).toBe(false);
+  });
+});
+
+describe('loadComponents 降级链', () => {
+  beforeEach(() => {
+    clearComponentsCache();
+  });
+
+  /**
+   * 造一个按 URL 分派的假 fetch。
+   * @param {Record<string, {ok?: boolean, status?: number, body?: any, raw?: string}>} routes
+   */
+  function makeFetch(routes) {
+    const calls = [];
+    const fetchImpl = async (url) => {
+      calls.push(String(url));
+      const pattern = Object.keys(routes).find((key) => String(url).includes(key));
+      if (!pattern) return { ok: false, status: 404, text: async () => 'not found' };
+      const route = routes[pattern];
+      if (route.throws) throw new Error(route.throws);
+      return {
+        ok: route.ok !== false,
+        status: route.status ?? (route.ok === false ? 500 : 200),
+        text: async () => (route.raw !== undefined ? route.raw : JSON.stringify(route.body)),
+      };
+    };
+    return { fetchImpl, calls };
+  }
+
+  it('真实快照可用时不回退示例数据', async () => {
+    const { fetchImpl, calls } = makeFetch({ [COMPONENTS_PATH]: { body: DOC } });
+    const result = await loadComponents({ fetchImpl });
+    expect(result.isSample).toBe(false);
+    expect(result.error).toBeNull();
+    expect(result.data.categories).toHaveLength(3);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain(COMPONENTS_PATH);
+  });
+
+  it('真实快照 404 时回退示例数据，并保留失败原因', async () => {
+    const { fetchImpl } = makeFetch({ [SAMPLE_COMPONENTS_PATH]: { body: { ...DOC, _note: '示例数据' } } });
+    const result = await loadComponents({ fetchImpl });
+    expect(result.isSample).toBe(true);
+    expect(result.data._note).toBe('示例数据');
+    expect(result.error).toContain('404');
+  });
+
+  it('真实快照结构异常（空壳）也走回退', async () => {
+    const { fetchImpl } = makeFetch({
+      [COMPONENTS_PATH]: { body: { categories: [] } },
+      [SAMPLE_COMPONENTS_PATH]: { body: DOC },
+    });
+    const result = await loadComponents({ fetchImpl });
+    expect(result.isSample).toBe(true);
+    expect(result.error).toContain('结构异常');
+  });
+
+  it('两个文件都不可用时返回 data: null 与合并后的错误说明', async () => {
+    const { fetchImpl } = makeFetch({ [COMPONENTS_PATH]: { raw: '<html>SPA 回退</html>' } });
+    const result = await loadComponents({ fetchImpl });
+    expect(result.data).toBeNull();
+    expect(result.isSample).toBe(true);
+    expect(result.error).toContain('示例数据也不可用');
+  });
+
+  it('命中内存缓存后不再发请求，force 时强制重新请求', async () => {
+    const { fetchImpl, calls } = makeFetch({ [COMPONENTS_PATH]: { body: DOC } });
+    await loadComponents({ fetchImpl });
+    await loadComponents({ fetchImpl });
+    expect(calls).toHaveLength(1);
+    await loadComponents({ fetchImpl, force: true });
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('排序选项常量', () => {
+  it('暴露四种排序且 id 与实现一致', () => {
+    expect(SORT_MODES.map((option) => option.id)).toEqual(['popular', 'price-asc', 'price-desc', 'rating']);
+  });
+});

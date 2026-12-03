@@ -34,7 +34,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.js'],
+    // src 是应用代码；scripts/lib 是抓取脚本的纯函数层（涨跌计算 / specs 映射 / 品牌推断），
+    // 这两处都要跑单测 —— 后者是「改错就静默产出错数据」的高风险区，不能只靠肉眼
+    include: ['src/**/*.test.js', 'scripts/**/*.test.js'],
     // 组件测试用 jsdom（文件头 @vitest-environment jsdom 声明），
     // 这份 setup 只负责在每例结束后卸载 DOM，避免多次 render 互相污染
     setupFiles: ['./src/test-setup.js'],
