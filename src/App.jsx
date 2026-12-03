@@ -141,7 +141,6 @@ export default function App() {
               <PartsTable
                 rows={devices}
                 marketLabel={view?.market?.label || ''}
-                currency={view?.market?.currency || 'CNY'}
                 selectedId={selectedRow?.id || ''}
                 onSelect={handleSelect}
               />
