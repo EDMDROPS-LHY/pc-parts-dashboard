@@ -122,9 +122,17 @@ npm run build → scripts/sync-data.mjs 把 data/history.json 复制进 public/d
 
 前提：服务器上已经跑着天气站（`/var/www/city-weather-dashboard`，占用 `location /`）。
 
+部署由**两个脚本**组成，缺一不可：
+
+| 步骤 | 脚本 | 作用 | 频率 |
+| --- | --- | --- | --- |
+| ① 发版 | `deploy/upload.sh` | 构建产物原子部署到 `/var/www/pc-parts` | 每次改前端 |
+| ② 数据 | `deploy/sync-data.sh` | 装「服务器 cron 每 6 小时从 GitHub 拉行情」 | 一次性安装 |
+
 ```bash
-chmod +x deploy/upload.sh
-./deploy/upload.sh 8.138.223.58 root ~/.ssh/id_rsa
+chmod +x deploy/upload.sh deploy/sync-data.sh
+./deploy/upload.sh 8.138.223.58 root ~/.ssh/id_rsa          # ① 发版
+bash deploy/sync-data.sh 8.138.223.58 <owner>/<repo>        # ② 装数据同步（详见下一节）
 ```
 
 脚本做的事：路径护栏 → 本地构建 → 打包 → 上传 → **原子切换**（`pc-parts` → `pc-parts.bak`，新版解压到
@@ -150,6 +158,47 @@ curl -I http://127.0.0.1/       # 天气站仍是 200
 
 缓存策略：`/pc/assets/*`（带哈希）30 天强缓存；`/pc/data/*`（行情 JSON）5 分钟；
 `/pc/index.html` 不缓存。
+
+### 数据同步（仓库 → 服务器，**必须做**）
+
+`upload.sh` 只把**构建产物**推上去；`prices.json` / `history.json` 是 Actions 每 6 小时更新并
+commit 回仓库的，**服务器不会自己变** —— 不装这一层，线上会一直显示示例数据，管道就是断的。
+
+```bash
+# 服务器 cron 每 6 小时从 GitHub raw 拉一次（推荐；机器上不存任何 GitHub 凭据）
+bash deploy/sync-data.sh 8.138.223.58 <owner>/<repo> [branch] [用户名] [SSH密钥路径]
+#   branch 默认 main，用户名默认 root，密钥也可用环境变量 SSH_KEY
+```
+
+脚本做的事：
+
+1. 把同步脚本装到 `/usr/local/bin/pc-parts-sync-data.sh`（`755 root:root`）
+2. 装 `/etc/cron.d/pc-parts-sync`：`17 */6 * * *`（**错开整点**，避开 Actions 的执行窗口；重装整文件覆盖，天然幂等）
+3. **立刻手动跑一次**并打印结果（拉到多少字节、JSON 是否合法）
+4. 只写 `/var/www/pc-parts/data/` 与上述两个文件 —— 不碰天气站、不改 nginx、不重启服务
+
+服务器上的同步逻辑（无人值守，所以处处保守）：
+
+- `curl -fsS --max-time 30` 拉 `https://raw.githubusercontent.com/<owner>/<repo>/<branch>/public/data/prices.json`
+- 先写同目录的 `.prices.json.tmp`，**校验是合法 JSON**（优先 `python3 -c 'import json'`，无 python3 时退化为「首字符 `{`、末字符 `}`」）后
+  才 `mv` 原子替换；校验失败就删临时文件并以非 0 退出，**绝不覆盖现有文件**
+- `history.json` 404 视为「历史尚未生成」→ 跳过，不算失败（趋势图会自己空态降级）
+- 日志 `/var/log/pc-parts-sync.log`，自动只留最近 500 行
+
+**前提**：仓库必须是 **public** —— `raw.githubusercontent.com` 只对公开仓库匿名可读。
+
+手动执行 / 排查：
+
+```bash
+ssh root@<IP> "sudo /usr/local/bin/pc-parts-sync-data.sh"      # 手动同步一次
+ssh root@<IP> "sudo tail -n 50 /var/log/pc-parts-sync.log"     # 看日志
+ssh root@<IP> "cat /etc/cron.d/pc-parts-sync"                  # 看定时任务
+ssh root@<IP> "sudo rm -f /etc/cron.d/pc-parts-sync /usr/local/bin/pc-parts-sync-data.sh"  # 卸载
+curl -I https://raw.githubusercontent.com/<owner>/<repo>/main/public/data/prices.json       # 确认 raw 可匿名读
+```
+
+> 若仓库必须私有，改用「GitHub Actions + SSH 部署」方案（需在仓库 Secrets 里配 SSH 私钥，
+> 由 Actions 直接 scp 到服务器）。本仓库默认走 public + pull，权限面更小。
 
 ## 七、数据口径与来源声明
 
@@ -193,7 +242,8 @@ pc-parts-dashboard/
 │   └── index.css                        # Tailwind + 深色主题组件类
 ├── deploy/
 │   ├── nginx.conf                       # /pc/ 子路径片段（含 alias 等三个坑的规避说明）
-│   └── upload.sh                        # 原子部署脚本（不改 nginx、不碰天气站）
+│   ├── upload.sh                        # 原子部署脚本（不改 nginx、不碰天气站）
+│   └── sync-data.sh                     # 安装「服务器 cron 从 GitHub raw 同步行情」这一层
 └── vite.config.js                       # base: '/pc/' + 分包 + vitest 配置
 ```
 
