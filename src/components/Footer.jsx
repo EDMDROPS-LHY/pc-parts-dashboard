@@ -46,7 +46,7 @@ export default function Footer({ generatedAt, isSample, sourceUrl = 'https://vra
         ，非中国行情、不含运费税费，与上述三市场口径不同，请勿直接对比。
       </p>
       <p className="mt-1 text-slate-600">
-        本看板仅呈现聚合价格统计，不展示卖家个人信息，也不提供代购或交易功能。
+        本站仅呈现聚合价格统计，不展示卖家个人信息，也不提供代购或交易功能。
       </p>
       {isSample ? (
         <p className="mt-1 text-amber-500/80">

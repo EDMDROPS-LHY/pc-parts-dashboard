@@ -34,17 +34,23 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/60 to-transparent" />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-400/30 bg-brand-500/10 text-xl shadow-glow">
-            <span role="img" aria-label="电脑配件">
-              🖥️
-            </span>
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-400/30 bg-brand-500/10 shadow-glow">
+            {/* 站标：三根上行的价格柱。与 favicon 同一套图形，
+                比 emoji 更可控（不同系统字体下 emoji 的观感差异很大） */}
+            <svg viewBox="0 0 32 32" className="h-6 w-6" aria-hidden="true">
+              <rect x="5" y="18" width="5" height="9" rx="1.6" fill="#0ea5e9" />
+              <rect x="13.5" y="12" width="5" height="15" rx="1.6" fill="#38bdf8" />
+              <rect x="22" y="6" width="5" height="21" rx="1.6" fill="#7dd3fc" />
+            </svg>
           </div>
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
-              电脑配件价格看板
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              装机行情
             </h1>
-            <p className="mt-0.5 text-[11px] text-slate-400 sm:text-xs">
-              显卡 / 内存 · 三市场行情（闲鱼 · eBay · 日亚）· 全品类配件（USD）
+            {/* text-balance：窄屏下这行会折成两行，不加平衡会把「配件」拆到两行去
+                （「全品类配 / 件（USD）」），单看很别扭 */}
+            <p className="mt-0.5 text-balance text-[11px] text-slate-400 sm:text-xs">
+              显卡 / 内存 · 三市场比价（闲鱼 · eBay · 日亚）· 全品类配件（USD）
             </p>
           </div>
         </div>
@@ -61,8 +67,14 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
           </div>
 
           {stale ? (
-            <span className="chip border-amber-400/40 bg-amber-500/10 text-amber-200" title="上游数据超过更新周期">
-              快照可能过期
+            // 这个标记来自「任意一条报价被上游标为过期」（doc.stale），
+            // 不是整份快照过期 —— 实测 96 条报价里通常只有 3~5 条。
+            // 原来写「快照可能过期」，在快照本身只有 1 小时的情况下会让人以为整站数据停了。
+            <span
+              className="chip border-amber-400/40 bg-amber-500/10 text-amber-200"
+              title="部分型号的报价更新时间早于预期，表格中带标记的行即为这些型号"
+            >
+              部分报价延迟
             </span>
           ) : null}
           {isSample ? (

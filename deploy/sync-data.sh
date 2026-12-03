@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# 电脑配件价格看板 —— 数据同步安装器（把 GitHub 上的行情快照同步到服务器）
+# 装机行情 —— 数据同步安装器（把 GitHub 上的行情快照同步到服务器）
 #
 # 为什么需要这个脚本：
 #   .github/workflows/fetch-prices.yml 只负责把 prices.json / history.json commit 回仓库，
@@ -176,7 +176,7 @@ render_remote_script() {
       -e "s|@@LOG_FILE@@|${REMOTE_LOG}|g" <<'REMOTE_SCRIPT'
 #!/usr/bin/env bash
 # =============================================================================
-# 电脑配件价格看板 —— 行情快照同步脚本（由 deploy/sync-data.sh 安装，请勿手改）
+# 装机行情 —— 行情快照同步脚本（由 deploy/sync-data.sh 安装，请勿手改）
 #
 # 由 /etc/cron.d/pc-parts-sync 每 6 小时调用一次：
 #   经 Contents API（主源，国内可达）拉 prices.json / components.json / history.json，
@@ -485,7 +485,7 @@ rm -f "${LOCAL_TMP}"
 # 重跑脚本会一条条追加，几次之后同一份同步任务被并发跑 N 遍，互相抢着写同一个 .tmp。
 # 覆盖写的最坏情况只是「内容一致、什么也没变」，天然幂等。
 CRON_LINE="17 */6 * * * root ${REMOTE_BIN} >/dev/null 2>&1"
-CRON_BODY="# 电脑配件价格看板 —— 每 6 小时从 GitHub 拉取行情快照（Contents API 优先）
+CRON_BODY="# 装机行情 —— 每 6 小时从 GitHub 拉取行情快照（Contents API 优先）
 # 由 deploy/sync-data.sh 安装；重装会整文件替换，不会重复追加
 # 时间选 :17 是为了错开 GitHub Actions 的整点执行，避免两边同时写文件
 SHELL=/bin/bash

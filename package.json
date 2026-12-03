@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "电脑配件价格看板 —— 显卡 / 内存条三市场行情，数据来源 VRAMGlass / Vite + React + Tailwind + ECharts",
+  "description": "装机行情 —— 显卡 / 内存条三市场比价 + 全品类配件价格，数据来源 VRAMGlass / PCPartPicker / Vite + React + Tailwind + ECharts",
   "scripts": {
     "dev": "node scripts/sync-data.mjs && vite",
     "build": "node scripts/sync-data.mjs && vite build",
