@@ -7,10 +7,10 @@
 #   .github/workflows/fetch-components.yml 只负责把 components.json commit 回仓库，
 #   服务器上的 /var/www/pc-parts/data/ 不会自己更新 —— 不补这一步，线上永远显示示例数据。
 #
-# 为什么用「服务器 cron + raw 拉取」而不是「Actions 里 SSH 部署」：
+# 为什么用「服务器 cron + 拉取」而不是「Actions 里 SSH 部署」：
 #   Actions 方案要在仓库 Secrets 里存一把能登录生产机的 SSH 私钥，
 #   pull 方案（本脚本）机器上没有任何 GitHub 凭据，权限面更小；
-#   代价是仓库必须是 public（raw.githubusercontent.com 匿名可读）。
+#   代价是仓库必须是 public（匿名读 GitHub API / raw 都可以）。
 #
 # 用法：
 #   bash deploy/sync-data.sh <服务器IP> <owner/repo> [branch] [用户名] [SSH密钥路径]
@@ -159,12 +159,19 @@ if (( ! PRINT_REMOTE )); then
 fi
 
 RAW_BASE="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
+# 主源：Contents API（国内可达；匿名 60 次/小时，本脚本一天只用 12 次）
+API_BASE="https://api.github.com/repos/${REPO}/contents"
+# 末位兜底：jsDelivr（可能缓存 12 小时，仅在前两个都不可达时使用）
+JSDELIVR_BASE="https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}"
 
 # ---- 2. 生成要在服务器上运行的同步脚本 -------------------------------------
 # 用带 @@占位符的引号 heredoc + sed 替换：比在未加引号的 heredoc 里拼变量安全得多
 # （后者一旦变量里出现 $ 或反引号，就会被远端 shell 二次求值）。
 render_remote_script() {
-  sed -e "s|@@RAW_BASE@@|${RAW_BASE}|g" \
+  sed -e "s|@@API_BASE@@|${API_BASE}|g" \
+      -e "s|@@RAW_BASE@@|${RAW_BASE}|g" \
+      -e "s|@@JSDELIVR_BASE@@|${JSDELIVR_BASE}|g" \
+      -e "s|@@BRANCH@@|${BRANCH}|g" \
       -e "s|@@DATA_DIR@@|${REMOTE_DATA_DIR}|g" \
       -e "s|@@LOG_FILE@@|${REMOTE_LOG}|g" <<'REMOTE_SCRIPT'
 #!/usr/bin/env bash
@@ -172,7 +179,7 @@ render_remote_script() {
 # 电脑配件价格看板 —— 行情快照同步脚本（由 deploy/sync-data.sh 安装，请勿手改）
 #
 # 由 /etc/cron.d/pc-parts-sync 每 6 小时调用一次：
-#   从 GitHub raw 拉 public/data/prices.json、components.json 与 history.json，
+#   经 Contents API（主源，国内可达）拉 prices.json / components.json / history.json，
 #   校验是合法 JSON 后原子替换 /var/www/pc-parts/data/ 下的同名文件。
 #
 # 设计要点：
@@ -188,7 +195,10 @@ render_remote_script() {
 # set -e 会在写日志之前就把脚本掐掉，cron 场景下等于没有任何线索。
 set -uo pipefail
 
+API_BASE='@@API_BASE@@'
 RAW_BASE='@@RAW_BASE@@'
+JSDELIVR_BASE='@@JSDELIVR_BASE@@'
+BRANCH_NAME='@@BRANCH@@'
 DATA_DIR='@@DATA_DIR@@'
 LOG_FILE='@@LOG_FILE@@'
 LOG_MAX_LINES=500
@@ -248,6 +258,55 @@ raw_path() {
   esac
 }
 
+# 从多个源依次尝试下载到 $2，成功（HTTP 200）返回 0。
+#
+# 为什么需要多源：国内阿里云到 raw.githubusercontent.com 是 TLS 重置
+# （实测 curl: (35) Connection reset by peer），而同一台机器访问 api.github.com
+# 稳定 200 / 0.3s。所以主源改用 Contents API（匿名 60 次/小时，我们一天只用 12 次），
+# raw 与 jsDelivr 只作兜底。单源方案在这台机器上必然长期失败，
+# 而 404/000 又会被「允许 404 就跳过」吞掉 —— 正是最危险的那种静默。
+#
+# 结果写进全局：LAST_CODE（最后一次 HTTP 码）、LAST_SOURCE（成功时用的源）
+fetch_file() {
+  local name="$1"
+  local tmp="$2"
+  local rel i code
+  rel="$(raw_path "$name")"
+
+  local urls=(
+    "${API_BASE}/${rel}?ref=${BRANCH_NAME}"
+    "${RAW_BASE}/${rel}"
+    "${JSDELIVR_BASE}/${rel}"
+  )
+  local accepts=(
+    'application/vnd.github.raw'
+    ''
+    ''
+  )
+  local labels=('contents-api' 'raw' 'jsdelivr')
+
+  LAST_CODE='000'
+  LAST_SOURCE=''
+  for i in 0 1 2; do
+    rm -f "$tmp" 2>/dev/null || true
+    if [ -n "${accepts[$i]}" ]; then
+      code=$(curl -sS --max-time "$CURL_TIMEOUT" -H "Accept: ${accepts[$i]}" \
+        -o "$tmp" -w '%{http_code}' "${urls[$i]}" 2>>"$LOG_FILE") || code='000'
+    else
+      code=$(curl -sS --max-time "$CURL_TIMEOUT" \
+        -o "$tmp" -w '%{http_code}' "${urls[$i]}" 2>>"$LOG_FILE") || code='000'
+    fi
+    LAST_CODE="$code"
+    log "  fetch ${name} via ${labels[$i]}: HTTP ${code}"
+    if [ "$code" = '200' ]; then
+      LAST_SOURCE="${labels[$i]}"
+      return 0
+    fi
+  done
+  rm -f "$tmp" 2>/dev/null || true
+  return 1
+}
+
 # 同步单个文件。
 # 参数 1：文件名（prices.json / components.json / history.json）
 # 参数 2：是否允许 404（1 = 允许，用于 history 与 components —— 它们可能「尚未生成」）
@@ -255,26 +314,25 @@ raw_path() {
 sync_file() {
   local name="$1"
   local allow_404="$2"
-  local url="${RAW_BASE}/$(raw_path "$name")"
   local tmp="${DATA_DIR}/.${name}.tmp"
   local code bytes
 
-  rm -f "$tmp" 2>/dev/null || true
-  code=$(curl -sS --max-time "$CURL_TIMEOUT" -o "$tmp" -w '%{http_code}' "$url" 2>>"$LOG_FILE") || code="000"
-
-  if [ "$code" = "404" ] && [ "$allow_404" = "1" ]; then
-    rm -f "$tmp" 2>/dev/null || true
-    log "SKIP ${name}: 上游 404（可能尚未生成），保留现有文件"
-    echo "SKIP(404)"
-    return 0
-  fi
-
-  if [ "$code" != "200" ]; then
-    rm -f "$tmp" 2>/dev/null || true
-    log "FAIL ${name}: HTTP ${code}（URL: ${url}），现有文件未改动"
+  if ! fetch_file "$name" "$tmp"; then
+    code="$LAST_CODE"
+    if [ "$code" = "404" ] && [ "$allow_404" = "1" ]; then
+      log "SKIP ${name}: 上游 404（可能尚未生成），保留现有文件"
+      echo "SKIP(404)"
+      return 0
+    fi
+    log "FAIL ${name}: 三个源均未取到（最后 HTTP ${code}），现有文件未改动"
     echo "HTTP ${code}"
     return 1
   fi
+
+  if [ "$LAST_SOURCE" != 'contents-api' ]; then
+    log "WARN ${name}: 主源 contents-api 不可用，本次走了 ${LAST_SOURCE}（可能有 CDN 缓存延迟）"
+  fi
+  code='200'
 
   if ! is_valid_json "$tmp"; then
     rm -f "$tmp" 2>/dev/null || true
@@ -427,7 +485,7 @@ rm -f "${LOCAL_TMP}"
 # 重跑脚本会一条条追加，几次之后同一份同步任务被并发跑 N 遍，互相抢着写同一个 .tmp。
 # 覆盖写的最坏情况只是「内容一致、什么也没变」，天然幂等。
 CRON_LINE="17 */6 * * * root ${REMOTE_BIN} >/dev/null 2>&1"
-CRON_BODY="# 电脑配件价格看板 —— 每 6 小时从 GitHub raw 拉取行情快照
+CRON_BODY="# 电脑配件价格看板 —— 每 6 小时从 GitHub 拉取行情快照（Contents API 优先）
 # 由 deploy/sync-data.sh 安装；重装会整文件替换，不会重复追加
 # 时间选 :17 是为了错开 GitHub Actions 的整点执行，避免两边同时写文件
 SHELL=/bin/bash
@@ -480,7 +538,7 @@ LANDED="$(remote_exec "for f in prices.json components.json history.json; do if 
 printf '%s\n' "${LANDED}" | sed 's/^/       /'
 
 if printf '%s' "${LANDED}" | grep -q 'prices.json=missing'; then
-  warn "远端没有 prices.json —— 可能是仓库还没有跑过 Actions 抓取，或仓库不是 public（raw 会 404）。"
+  warn "远端没有 prices.json —— 可能是仓库还没有跑过 Actions 抓取，或仓库不是 public（匿名读会 404/403）。"
   echo "       自检：curl -I ${RAW_BASE}/public/data/prices.json"
 else
   ok "prices.json 已落地"
@@ -506,5 +564,7 @@ echo "  查看日志：    ssh ${TARGET} \"sudo tail -n 50 ${REMOTE_LOG}\""
 echo "  查看 cron：   ssh ${TARGET} \"cat ${REMOTE_CRON}\""
 echo "  卸载：        ssh ${TARGET} \"sudo rm -f ${REMOTE_CRON} ${REMOTE_BIN}\""
 echo ""
-echo "前提提醒：本方案要求 GitHub 仓库为 public（raw.githubusercontent.com 允许匿名读取）。"
-echo "          若仓库必须私有，请改用「GitHub Actions + SSH 部署」方案（需在仓库 Secrets 配 SSH 私钥）。"
+echo "前提提醒：本方案要求 GitHub 仓库为 public（匿名读 Contents API / raw）。"
+echo "          主源是 api.github.com 的 Contents API（匿名 60 次/小时，本脚本一天约 12 次）；
+          raw.githubusercontent.com 在国内阿里云实测被 TLS 重置，仅作兜底。
+          若仓库必须私有，请改用「GitHub Actions + SSH 部署」方案（需在仓库 Secrets 配 SSH 私钥）。"

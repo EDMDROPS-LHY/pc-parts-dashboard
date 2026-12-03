@@ -3,7 +3,7 @@
  *
  * 只验这一轮改动最容易回归的 6 件事：
  * 1. 示例数据提示条消失（说明真的读到了抓取产出的 prices.json / components.json）；
- * 2. 三市场指数各自独立（闲鱼 104.8 / eBay 116.6 / 日亚 114.2，不是同一个数）；
+ * 2. 三市场指数各自独立且互不相同（不写死具体数值，指标每轮都会动）；
  * 3. 指数卡的副标题跟着市场变；
  * 4. 配件表格每类 4 列规格，且首行至少 3 个格子有值（不再是整列「—」）；
  * 5. 显卡表有真实报价，且涨跌色符合国内习惯（涨红跌绿）—— 只打印不硬断言；
@@ -45,19 +45,37 @@ check('示例数据提示条已消失', sampleBanner === 0, `找到 ${sampleBann
 const indexValue = async () => (await page.locator('section.panel').first().locator('p.text-4xl').innerText()).trim();
 const indexHint = async () => (await page.locator('section.panel').first().locator('p.panel-hint').innerText()).trim();
 
-const expectIndex = async (tabLabel, want, wantHint) => {
+// 指数每轮抓取都会动，断言不能写死具体数值（写死过一次：
+// 闲鱼 104.82→104.7、日亚 114.23→115.0 就红了三条，而数据其实完全正常）。
+// 真正要保证的是：① 是个位数以内的合理正数；② 三个市场彼此不同（没串味）。
+const seen = new Map();
+const expectIndex = async (tabLabel, wantHint) => {
   await page.locator('[aria-label="选择市场"] button').filter({ hasText: tabLabel }).first().click();
   await page.waitForTimeout(700);
-  const got = await indexValue();
+  const raw = await indexValue();
   const hint = await indexHint();
-  check(`指数切到「${tabLabel}」= ${want}`, got === want, `实际 ${got}；副标题「${hint}」`);
+  const num = Number(raw.replace(/[^0-9.]/g, ''));
+  check(
+    `指数「${tabLabel}」为合理数值`,
+    Number.isFinite(num) && num > 20 && num < 1000,
+    `实际 ${raw}`
+  );
   check(`副标题标注市场「${wantHint}」`, hint.includes(wantHint), hint);
+  seen.set(tabLabel, raw);
 };
 
-await expectIndex('闲鱼', '104.8', '闲鱼');
-await expectIndex('eBay', '116.6', 'eBay');
-await expectIndex('日亚', '114.2', '日亚');
-await expectIndex('闲鱼', '104.8', '闲鱼');
+await expectIndex('闲鱼', '闲鱼');
+await expectIndex('eBay', 'eBay');
+await expectIndex('日亚', '日亚');
+await expectIndex('闲鱼', '闲鱼');
+
+// 三市场不能显示同一个数：那说明又退回了「一套值给三个 Tab 共用」
+const distinct = new Set([...seen.values()]);
+check(
+  '三市场指数互不相同（未串味）',
+  distinct.size === seen.size,
+  [...seen.entries()].map(([k, v]) => `${k}=${v}`).join(' / ')
+);
 
 // 4. 配件表格：主板 4 列规格且首行有值
 const parts = page.locator('section[aria-label="全品类配件行情"]');

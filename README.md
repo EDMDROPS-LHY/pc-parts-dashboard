@@ -244,7 +244,7 @@ curl -I http://127.0.0.1/       # 天气站仍是 200
 不装这一层，线上会一直显示示例数据，管道就是断的。
 
 ```bash
-# 服务器 cron 每 6 小时从 GitHub raw 拉一次（推荐；机器上不存任何 GitHub 凭据）
+# 服务器 cron 每 6 小时从 GitHub 拉一次（机器上不存任何 GitHub 凭据）
 bash deploy/sync-data.sh 8.138.223.58 <owner>/<repo> [branch] [用户名] [SSH密钥路径]
 #   branch 默认 main，用户名默认 root，密钥也可用环境变量 SSH_KEY
 ```
@@ -258,14 +258,22 @@ bash deploy/sync-data.sh 8.138.223.58 <owner>/<repo> [branch] [用户名] [SSH�
 
 服务器上的同步逻辑（无人值守，所以处处保守）：
 
-- `curl -fsS --max-time 30` 依次拉 `prices.json`、`components.json`、`history.json`
+- 依次拉 `prices.json`、`components.json`、`history.json`，**每个文件三个源自动降级**：
+  ① `api.github.com` Contents API（`Accept: application/vnd.github.raw`，主源）
+  ② `raw.githubusercontent.com`（兜底）
+  ③ `cdn.jsdelivr.net/gh/<owner>/<repo>@main/...`（末位兜底，可能有 12 小时缓存）
 - 先写同目录的 `.<name>.tmp`，**校验是合法 JSON**（优先 `python3 -c 'import json'`，无 python3 时退化为「首字符 `{`、末字符 `}`」）后
   才 `mv` 原子替换；校验失败就删临时文件并以非 0 退出，**绝不覆盖现有文件**
 - `history.json` / `components.json` 404 视为「尚未生成」→ SKIP 跳过，不算失败
   （前者是历史还没累积，后者是还没配 `APISH_KEY`，两种都属正常，前端会各自回退示例数据）
 - 日志 `/var/log/pc-parts-sync.log`，自动只留最近 500 行
 
-**前提**：仓库必须是 **public** —— `raw.githubusercontent.com` 只对公开仓库匿名可读。
+**前提**：仓库必须是 **public** —— 匿名读 Contents API / raw 都只对公开仓库生效。
+
+> **为什么主源不是 raw**：国内阿里云到 `raw.githubusercontent.com` 实测被 TLS 重置
+> （`curl: (35) Connection reset by peer`），而同一台机器访问 `api.github.com` 稳定 200 / 0.3s。
+> 单源方案在这台机上会长期失败，而失败又被「允许 404 就跳过」吞掉 —— 日志只有一行 SKIP，
+> 页面看着正常，实际数据永远停更。Contents API 匿名额度 60 次/小时，本脚本一天约 12 次，绰绰有余。
 
 手动执行 / 排查：
 
@@ -274,7 +282,9 @@ ssh root@<IP> "sudo /usr/local/bin/pc-parts-sync-data.sh"      # 手动同步一
 ssh root@<IP> "sudo tail -n 50 /var/log/pc-parts-sync.log"     # 看日志
 ssh root@<IP> "cat /etc/cron.d/pc-parts-sync"                  # 看定时任务
 ssh root@<IP> "sudo rm -f /etc/cron.d/pc-parts-sync /usr/local/bin/pc-parts-sync-data.sh"  # 卸载
-curl -I https://raw.githubusercontent.com/<owner>/<repo>/main/public/data/prices.json       # 确认 raw 可匿名读
+curl -sS -o /dev/null -w '%{http_code}\n' \
+  -H 'Accept: application/vnd.github.raw' \
+  https://api.github.com/repos/<owner>/<repo>/contents/public/data/prices.json?ref=main      # 确认可匿名读
 ```
 
 > 若仓库必须私有，改用「GitHub Actions + SSH 部署」方案（需在仓库 Secrets 里配 SSH 私钥，
@@ -369,7 +379,7 @@ pc-parts-dashboard/
 ├── deploy/
 │   ├── nginx.conf                       # /pc/ 子路径片段（含 alias 等三个坑的规避说明）
 │   ├── upload.sh                        # 原子部署脚本（不改 nginx、不碰天气站）
-│   └── sync-data.sh                     # 安装「服务器 cron 从 GitHub raw 同步行情」这一层
+│   └── sync-data.sh                     # 安装「服务器 cron 从 GitHub 同步行情」这一层（三源降级）
 └── vite.config.js                       # base: '/pc/' + 分包 + vitest 配置（含 scripts 单测）
 ```
 
