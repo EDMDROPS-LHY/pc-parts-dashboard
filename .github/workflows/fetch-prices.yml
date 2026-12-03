@@ -7,7 +7,7 @@ name: fetch-prices
 # 3. 服务器上不用额外装 Node 环境，也不用动现有天气站的 crontab。
 on:
   schedule:
-    # UTC 时间；每 6 小时的第 0 分钟。免费额度 50 次/天，这里每轮只用 5 次左右
+    # UTC 时间；每 6 小时的第 0 分钟。免费额度 50 次/天，这里每轮 7 次（4 轮 = 28 次）
     - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
@@ -66,12 +66,15 @@ jobs:
         run: |
           test -s public/data/prices.json || { echo "::error::public/data/prices.json 不存在或为空"; exit 1; }
           node -e "const d=require('./public/data/prices.json'); if(!Array.isArray(d.items)||d.items.length===0){console.error('::error::prices.json 没有 items');process.exit(1)} console.log('快照型号数：', d.items.length)"
+          # 根目录那份是累积真源，public 那份是前端实际读的。两份必须一致，
+          # 否则说明某一处写入失败，先红掉比让线上趋势图静默停更好。
+          diff -q data/history.json public/data/history.json || { echo "::error::data/history.json 与 public/data/history.json 不一致"; exit 1; }
 
       - name: 提交并推送
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/data/prices.json data/history.json
+          git add public/data/prices.json data/history.json public/data/history.json
           if git diff --staged --quiet; then
             echo "数据无变化，跳过提交"
             exit 0
@@ -94,6 +97,10 @@ jobs:
               console.log('| 型号数 | ' + d.items.length + ' |');
               console.log('| 可用报价 | ' + ok + ' |');
               console.log('| 历史点 | ' + ((h.points||[]).length) + ' |');
-              console.log('| 价格指数 | ' + (d.index && d.index.value != null ? d.index.value : '—') + ' |');
+              const byMarket = (d.index && d.index.byMarket) || {};
+              const idx = Object.entries(byMarket)
+                .map(([m, v]) => m + '=' + (v && v.value != null ? Number(v.value).toFixed(2) : '—'))
+                .join(' / ') || '—';
+              console.log('| 价格指数 | ' + idx + ' |');
             " >> $GITHUB_STEP_SUMMARY
           fi
