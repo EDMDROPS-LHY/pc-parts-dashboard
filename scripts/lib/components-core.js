@@ -98,6 +98,40 @@ export const BRAND_PATTERNS = [
   { brand: 'Finalmouse', pattern: /finalmouse/i },
   { brand: 'Pwnage', pattern: /pwnage/i },
   { brand: 'EPOS', pattern: /\bepos\b/i },
+  // 下面这批是「本轮真实数据里占比不低、但以前漏掉」的品牌：
+  // 不加的话硬盘有 31%、机箱 19%、键盘 20% 会掉进「其他」，品牌筛选基本只剩一个大杂烩。
+  { brand: 'Silicon Power', pattern: /silicon\s*power/i },
+  { brand: 'Redragon', pattern: /redragon/i },
+  { brand: 'Patriot', pattern: /\bpatriot\b/i },
+  { brand: 'Acer', pattern: /\bacer\b|predator/i },
+  { brand: 'HYTE', pattern: /\bhyte\b/i },
+  { brand: 'Glorious', pattern: /glorious/i },
+  { brand: 'TEAMGROUP', pattern: /team\s*group/i },
+  { brand: 'Lexar', pattern: /\blexar\b/i },
+  { brand: 'Antec', pattern: /\bantec\b/i },
+  { brand: 'Jonsbo', pattern: /jonsbo/i },
+  { brand: 'MCHOSE', pattern: /mchose/i },
+  { brand: 'Verbatim', pattern: /verbatim/i },
+  { brand: 'Rosewill', pattern: /rosewill/i },
+  { brand: 'Sceptre', pattern: /sceptre/i },
+  { brand: 'Turtle Beach', pattern: /turtle\s*beach/i },
+  { brand: 'Bang & Olufsen', pattern: /bang\s*&\s*olufsen|bang\s+and\s+olufsen/i },
+  { brand: 'HiFiMAN', pattern: /hifiman/i },
+  { brand: 'PNY', pattern: /\bpny\b/i },
+  { brand: 'SilverStone', pattern: /silver\s*stone/i },
+  { brand: 'Pixio', pattern: /\bpixio\b/i },
+  { brand: 'HP', pattern: /\bhp\b|omen/i },
+  { brand: 'Microsoft', pattern: /microsoft|surface/i },
+  { brand: 'ADATA', pattern: /\badata\b|xpg/i },
+  { brand: 'Sabrent', pattern: /sabrent/i },
+  { brand: 'Mushkin', pattern: /mushkin/i },
+  { brand: 'GAMDIAS', pattern: /gamdias/i },
+  { brand: 'Zalman', pattern: /zalman/i },
+  { brand: 'MUSETEX', pattern: /musetex/i },
+  { brand: 'ID-COOLING', pattern: /id[\s-]?cooling/i },
+  { brand: 'Alphacool', pattern: /alphacool/i },
+  { brand: 'Philips', pattern: /\bphilips\b/i },
+  { brand: 'KOORUI', pattern: /koorui/i },
 ];
 
 /**
@@ -267,6 +301,23 @@ export function buildCategoryBlock(options) {
       .filter(Boolean)
   );
 
+  const configured = Array.isArray(category.specFields) ? category.specFields : [];
+
+  // 只保留「在本轮数据里真的有值」的规格列。
+  // 上游每类只给 4–6 个字段，而且偶尔整段字段会消失（例如某天主板不再返回 Chipset）；
+  // 若照抄配置，页面就会出现一整列全是「—」的死列，比少一列更难看。
+  // 阈值取 5%：偶发一两条有值不算一列（那种列看不出任何规律，纯噪声）。
+  const minHits = Math.max(1, Math.ceil(items.length * 0.05));
+  const hits = new Map();
+  items.forEach((item) => {
+    Object.keys(item.specs || {}).forEach((label) => {
+      hits.set(label, (hits.get(label) || 0) + 1);
+    });
+  });
+  const specLabels = configured
+    .filter((field) => (hits.get(field.label) || 0) >= minHits)
+    .map((field) => field.label);
+
   return {
     key: category.key,
     name: category.name,
@@ -274,7 +325,7 @@ export function buildCategoryBlock(options) {
     sortHint: category.sortHint,
     // specLabels 必须写进快照：表头顺序由 specFields 决定，
     // 而每个商品的 specs 可能缺列，前端无法从数据反推完整表头
-    specLabels: (Array.isArray(category.specFields) ? category.specFields : []).map((field) => field.label),
+    specLabels,
     total: toNumber(payload?.total),
     count: items.length,
     fetchedAt,

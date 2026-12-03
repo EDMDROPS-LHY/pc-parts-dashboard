@@ -215,15 +215,42 @@ describe('buildCategoryBlock', () => {
   const category = getCategory('cpu');
 
   it('产出快照里的分类块：带 specLabels、total、count', () => {
+    const specs = { 'Core Count': '8', 'Performance Core Clock': '4.7 GHz', 'Performance Core Boost Clock': '5.2 GHz', TDP: '120 W' };
     const block = buildCategoryBlock({
       category,
-      payload: { total: 1441, products: [{ id: 'p1', name: 'AMD Ryzen 7 9800X3D', price: 444, specs: {} }] },
+      payload: { total: 1441, products: [{ id: 'p1', name: 'AMD Ryzen 7 9800X3D', price: 444, specs }] },
       prevIndex: new Map(),
       fetchedAt: '2025-01-10T05:00:00.000Z',
     });
     expect(block).toMatchObject({ key: 'cpu', name: 'CPU', group: 'core', total: 1441, count: 1 });
     expect(block.specLabels).toEqual(['核心数', '基础频率', '加速频率', 'TDP']);
     expect(block.fetchedAt).toBe('2025-01-10T05:00:00.000Z');
+  });
+
+  it('整列都没有值的规格被剔除（上游不再返回该字段时不出现死列）', () => {
+    const products = Array.from({ length: 20 }, (_, index) => ({
+      id: `p${index}`,
+      name: `AMD Ryzen ${index}`,
+      price: 100 + index,
+      // 只有 TDP 有值，其余三列上游没给
+      specs: { TDP: '65 W' },
+    }));
+    const block = buildCategoryBlock({ category, payload: { total: 20, products } });
+    expect(block.specLabels).toEqual(['TDP']);
+  });
+
+  it('偶发一两条才有的规格不算一列（<5% 视为噪声）', () => {
+    const products = Array.from({ length: 40 }, (_, index) => ({
+      id: `p${index}`,
+      name: `AMD Ryzen ${index}`,
+      price: 100 + index,
+      specs: {
+        'Core Count': '8',
+        'Performance Core Clock': index === 0 ? '4.7 GHz' : '',
+      },
+    }));
+    const block = buildCategoryBlock({ category, payload: { total: 40, products } });
+    expect(block.specLabels).toEqual(['核心数']);
   });
 
   it('products 缺失时得到空 items（由主流程决定是否跳过/沿用旧数据）', () => {

@@ -53,10 +53,10 @@ export const COMPONENT_CATEGORIES = [
     group: 'core',
     sortHint: 'popular',
     specFields: [
-      { label: '芯片组', keys: ['Chipset', 'Chipset / CPU', 'Chipset Type'] },
       { label: '插槽', keys: ['Socket / CPU', 'Socket', 'CPU Socket', 'Socket Type'] },
       { label: '板型', keys: ['Form Factor', 'Form Factor Type', 'Motherboard Form Factor'] },
-      { label: '内存类型', keys: ['Memory Type', 'Memory Type Supported', 'Memory'] },
+      { label: '最大内存', keys: ['Memory Max', 'Max Memory', 'Memory'] },
+      { label: '内存插槽', keys: ['Memory Slots', 'Memory Slot Count', 'Slots'] },
     ],
   },
   {
@@ -68,7 +68,7 @@ export const COMPONENT_CATEGORIES = [
       { label: '容量', keys: ['Capacity', 'Storage Capacity'] },
       { label: '类型', keys: ['Type', 'Drive Type'] },
       { label: '接口', keys: ['Interface', 'Interface Type'] },
-      { label: '读取速度', keys: ['Sequential Read', 'Read Speed', 'Max Sequential Read', 'Sequential Read Speed'] },
+      { label: '规格', keys: ['Form Factor', 'Drive Form Factor', 'Sequential Read'] },
     ],
   },
   {
@@ -80,7 +80,7 @@ export const COMPONENT_CATEGORIES = [
       { label: '瓦数', keys: ['Wattage', 'Power Output', 'Watts'] },
       { label: '效率认证', keys: ['Efficiency Rating', 'Efficiency'] },
       { label: '模组化', keys: ['Modular', 'Modular Type'] },
-      { label: '规格', keys: ['Form Factor', 'Length', 'PSU Form Factor'] },
+      { label: '类型', keys: ['Type', 'PSU Form Factor', 'Form Factor'] },
     ],
   },
   {
@@ -90,9 +90,9 @@ export const COMPONENT_CATEGORIES = [
     sortHint: 'popular',
     specFields: [
       { label: '类型', keys: ['Type', 'Case Type'] },
-      { label: '主板支持', keys: ['Motherboard Form Factor', 'Motherboard Support', 'Form Factor'] },
       { label: '侧透', keys: ['Side Panel', 'Side Panel Type', 'Window'] },
-      { label: '体积', keys: ['Volume', 'Internal Volume', 'Case Volume'] },
+      { label: '体积', keys: ['External Volume', 'Volume', 'Case Volume'] },
+      { label: '3.5 寸位', keys: ['Internal 3.5" Bays', 'Internal 35 Bays', '3.5 Bays'] },
     ],
   },
   {
@@ -101,10 +101,10 @@ export const COMPONENT_CATEGORIES = [
     group: 'core',
     sortHint: 'popular',
     specFields: [
-      { label: '类型', keys: ['Type', 'Cooler Type'] },
-      { label: '散热能力', keys: ['TDP', 'Max TDP', 'TDP Rating', 'Socket TDP'] },
-      { label: '风扇转速', keys: ['Fan RPM', 'Fan Speed', 'RPM', 'Fan Size'] },
-      { label: '高度', keys: ['Height', 'Cooler Height', 'Height (mm)'] },
+      { label: '风扇转速', keys: ['Fan RPM', 'Fan Speed', 'RPM'] },
+      { label: '噪音', keys: ['Noise Level', 'Noise', 'Sound Level'] },
+      { label: '冷排尺寸', keys: ['Radiator Size', 'Radiator'] },
+      { label: '颜色', keys: ['Color'] },
     ],
   },
   {
@@ -125,10 +125,10 @@ export const COMPONENT_CATEGORIES = [
     group: 'peripheral',
     sortHint: 'popular',
     specFields: [
-      { label: '类型', keys: ['Type', 'Keyboard Type', 'Style'] },
-      { label: '连接方式', keys: ['Connection', 'Connectivity', 'Interface'] },
-      { label: '轴体', keys: ['Key Switch', 'Switch Type', 'Switch'] },
-      { label: '背光', keys: ['Backlight', 'Backlighting', 'Lighting'] },
+      { label: '类型', keys: ['Style', 'Type', 'Keyboard Type'] },
+      { label: '连接方式', keys: ['Connection Type', 'Connection', 'Connectivity'] },
+      { label: '轴体', keys: ['Switch Type', 'Key Switch', 'Switch'] },
+      { label: '背光', keys: ['Backlit', 'Backlight', 'Backlighting'] },
     ],
   },
   {
@@ -137,10 +137,10 @@ export const COMPONENT_CATEGORIES = [
     group: 'peripheral',
     sortHint: 'popular',
     specFields: [
-      { label: '连接方式', keys: ['Connection', 'Connectivity', 'Interface'] },
-      { label: '传感器', keys: ['Sensor', 'Sensor Type'] },
-      { label: 'DPI', keys: ['DPI', 'Max DPI', 'Maximum DPI'] },
-      { label: '重量', keys: ['Weight', 'Weight (g)'] },
+      { label: '连接方式', keys: ['Connection Type', 'Connection', 'Connectivity'] },
+      { label: '追踪方式', keys: ['Tracking Method', 'Sensor', 'Sensor Type'] },
+      { label: 'DPI', keys: ['Maximum DPI', 'Max DPI', 'DPI'] },
+      { label: '手型', keys: ['Hand Orientation', 'Orientation'] },
     ],
   },
   {
@@ -150,9 +150,9 @@ export const COMPONENT_CATEGORIES = [
     sortHint: 'popular',
     specFields: [
       { label: '类型', keys: ['Type', 'Headphone Type', 'Form Factor'] },
-      { label: '连接方式', keys: ['Connection', 'Connectivity', 'Interface'] },
-      { label: '阻抗', keys: ['Impedance', 'Impedance (Ohms)'] },
+      { label: '封闭结构', keys: ['Enclosure Type', 'Enclosure', 'Closed Back'] },
       { label: '麦克风', keys: ['Microphone', 'Microphone Type', 'Mic'] },
+      { label: '频响', keys: ['Frequency Response', 'Frequency Response Range'] },
     ],
   },
 ];
