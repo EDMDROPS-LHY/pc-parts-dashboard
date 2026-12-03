@@ -44,7 +44,7 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
               电脑配件价格看板
             </h1>
             <p className="mt-0.5 text-[11px] text-slate-400 sm:text-xs">
-              显卡 / 内存 · 三市场行情（闲鱼 · eBay · 日亚）
+              显卡 / 内存 · 三市场行情（闲鱼 · eBay · 日亚）· 全品类配件（USD）
             </p>
           </div>
         </div>

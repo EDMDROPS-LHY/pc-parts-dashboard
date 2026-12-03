@@ -1,0 +1,447 @@
+import { Fragment, useMemo, useState } from 'react';
+import { buildComponentView, SORT_MODES } from '../api/components.js';
+import {
+  changeArrow,
+  changeClass,
+  formatDateTime,
+  formatPercent,
+  formatUsd,
+  PLACEHOLDER,
+} from '../utils/money.js';
+import { TableSkeleton } from './Skeleton.jsx';
+
+/** 桌面表格最多展示的规格列数（再多就挤成一团，手机上更放不下） */
+const MAX_SPEC_COLUMNS = 4;
+
+/**
+ * 规格列在不同断点下的可见性：第一列最重要（几乎总是「核心数 / 芯片组 / 容量」这类关键参数），
+ * 所以最先出现；后面几列随宽度逐步展开。顺序错了就会出现「窄屏只看到第 3、4 列」的怪现象。
+ *
+ * 注意：第一项是**空字符串**（不加隐藏类）—— 取用时必须用 `??` 而不是 `||`。
+ * `''` 是 falsy，写成 `SPEC_COLUMN_CLASS[index] || 'hidden 2xl:table-cell'` 会让第一列
+ * 在所有 <1536px 的屏幕上被判成「隐藏」，正好把最关键的那一列藏掉（桌面只能看到后两列，
+ * 手机上却能看到全部四列的卡片）。这是空值兜底（`??`）与假值兜底（`||`）的经典差别。
+ */
+const SPEC_COLUMN_CLASS = ['', 'hidden lg:table-cell', 'hidden xl:table-cell', 'hidden 2xl:table-cell'];
+
+/**
+ * 取某一列规格的响应式类名。
+ * 用函数而不是内联 `||`：把「空字符串是合法值」这件事收在一个地方，避免以后再写错。
+ * @param {number} index
+ * @returns {string}
+ */
+function specColumnClass(index) {
+  return SPEC_COLUMN_CLASS[index] ?? 'hidden 2xl:table-cell';
+}
+
+/**
+ * 评分展示：'★ 4.5 · 475 评价'。
+ * 评分缺失时只显示占位符，不编造 0 分。
+ * @param {{rating: number|null, ratingCount: number|null}} props
+ */
+function Rating({ rating, ratingCount }) {
+  if (rating === null) return <span className="text-slate-600">{PLACEHOLDER}</span>;
+  return (
+    <span className="inline-flex items-baseline gap-1" title={ratingCount === null ? '' : `${ratingCount} 条评价`}>
+      <span aria-hidden="true" className="text-brand-400">
+        ★
+      </span>
+      <span className="text-slate-200 tnum">{rating.toFixed(1)}</span>
+      {ratingCount !== null ? <span className="text-[10px] text-slate-500 tnum">({ratingCount})</span> : null}
+    </span>
+  );
+}
+
+/**
+ * 涨跌展示：涨红跌绿，无基准时显示占位符。
+ * @param {{change: number|null, prevPrice: number|null}} props
+ */
+function Change({ change, prevPrice }) {
+  if (change === null) {
+    return (
+      <span className="text-slate-600" title={prevPrice === null ? '首次快照，暂无对比基准' : '该商品本次无报价'}>
+        {PLACEHOLDER}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={changeClass(change)}
+      title={prevPrice === null ? '' : `上次 ${formatUsd(prevPrice)}`}
+    >
+      {changeArrow(change)} {formatPercent(change)}
+    </span>
+  );
+}
+
+/**
+ * 外链图标（型号详情页）。
+ * @param {{href: string, label: string}} props
+ */
+function ExternalLink({ href, label }) {
+  if (!href) return null;
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`在 PCPartPicker 查看 ${label}`}
+      aria-label={`在 PCPartPicker 查看 ${label}（新窗口）`}
+      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-500 transition hover:bg-brand-500/10 hover:text-brand-300"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-3 w-3"
+        aria-hidden="true"
+      >
+        <path d="M14 4h6v6" />
+        <path d="M20 4l-8 8" />
+        <path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+      </svg>
+    </a>
+  );
+}
+
+/**
+ * 全品类配件行情板块（美国零售价 · USD）。
+ *
+ * 为什么单独成一个全宽板块、而不是塞进上面三栏：
+ * 上面三栏的口径是「三市场在售要价中位数」（含闲鱼人民币），本板块是「美国零售最低价（USD）」，
+ * 两者混在同一张表里会让人误以为都是国内价。独立板块 + 标题里写明「美国零售价 · USD」，
+ * 是让用户第一眼就知道口径不同的最低成本做法。
+ *
+ * 组件内部自己管分类 / 搜索 / 品牌 / 排序四项状态，**不碰 App 的 market 状态** ——
+ * 切闲鱼 / eBay 不应该影响这个板块，反之亦然。
+ *
+ * @param {{
+ *   data?: object|null,
+ *   isSample?: boolean,
+ *   error?: string|null,
+ *   status?: 'loading'|'ready'|'error',
+ *   onRetry?: () => void,
+ * }} props
+ */
+export default function ComponentsSection({
+  data = null,
+  isSample = false,
+  error = null,
+  status = 'ready',
+  onRetry,
+}) {
+  const [categoryKey, setCategoryKey] = useState('');
+  const [query, setQuery] = useState('');
+  const [brand, setBrand] = useState('all');
+  const [sort, setSort] = useState('');
+
+  const view = useMemo(
+    () => buildComponentView(data, { categoryKey, brand, query, sort }),
+    [data, categoryKey, brand, query, sort]
+  );
+
+  // 首次加载：用与表格同尺寸的骨架，避免数据回来时页面跳动
+  if (status === 'loading' && !data) {
+    return <TableSkeleton rows={6} />;
+  }
+
+  const activeKey = view.activeCategory?.key || '';
+  const specLabels = view.specLabels.slice(0, MAX_SPEC_COLUMNS);
+  const groups = [];
+  view.categories.forEach((category) => {
+    if (!groups.some((group) => group.id === category.group)) {
+      groups.push({ id: category.group, label: category.groupLabel });
+    }
+  });
+
+  const handleCategoryChange = (nextKey) => {
+    setCategoryKey(nextKey);
+    // 切分类时把品牌退回「全部」：品牌集合是按分类动态取的，
+    // 留着上一个分类的品牌会让新分类直接显示成空表
+    setBrand('all');
+  };
+
+  const emptyText = view.hasItems
+    ? '没有匹配的配件，试试清空搜索或换一个品牌'
+    : '该分类暂无数据';
+
+  return (
+    <section className="panel p-4" aria-label="全品类配件行情">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="panel-title">全品类配件行情</h2>
+          <p className="panel-hint">
+            美国零售价 · USD · PCPartPicker，每 12 小时更新
+            {view.activeCategory ? ` · ${view.activeCategory.name} ${view.quotedCount}/${view.totalRows} 款有报价` : ''}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="chip border-amber-400/30 bg-amber-500/10 text-amber-200" title="美国零售价，非中国行情">
+            美国零售价 · USD
+          </span>
+          {view.generatedAt ? (
+            <span className="text-[10px] text-slate-500 tnum">{formatDateTime(view.generatedAt)}</span>
+          ) : null}
+        </div>
+      </div>
+
+      {isSample ? (
+        <p
+          role="status"
+          className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200"
+        >
+          当前为配件示例数据（非真实行情）
+          {error ? `：${error}` : ''}。配置 APISH_KEY 后由 GitHub Actions 每 12 小时自动更新。
+        </p>
+      ) : null}
+
+      {error && !isSample ? (
+        <div
+          role="alert"
+          className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-200"
+        >
+          <span>配件数据加载失败：{error}</span>
+          {typeof onRetry === 'function' ? (
+            <button type="button" onClick={onRetry} className="btn-ghost px-2 py-1 text-[10px]">
+              重试
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* 分类 Tab：核心配件 / 外设两组，横向可滚动（分类多时不会撑破布局） */}
+      <div
+        role="tablist"
+        aria-label="配件分类"
+        className="scrollbar-thin mb-3 flex items-center gap-1 overflow-x-auto pb-1"
+      >
+        {groups.map((group) => (
+          <Fragment key={group.id}>
+            <span className="shrink-0 select-none pl-1 pr-1 text-[10px] uppercase tracking-wider text-slate-600">
+              {group.label}
+            </span>
+            {view.categories
+              .filter((category) => category.group === group.id)
+              .map((category) => (
+                <button
+                  key={category.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={category.key === activeKey}
+                  onClick={() => handleCategoryChange(category.key)}
+                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                    category.key === activeKey
+                      ? 'border-brand-400/40 bg-brand-500/15 text-brand-200'
+                      : 'border-white/10 bg-white/5 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {category.name}
+                  <span className="ml-1 text-[10px] text-slate-500 tnum">{category.count}</span>
+                </button>
+              ))}
+          </Fragment>
+        ))}
+      </div>
+
+      {/* 工具条：搜索 / 品牌 / 排序 */}
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label className="relative flex-1">
+          <span className="sr-only">搜索配件型号或规格</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索型号或规格，如 9800X3D / DDR5 / 165 Hz"
+            className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-brand-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+          />
+        </label>
+
+        <label className="flex items-center gap-1 text-[11px] text-slate-500">
+          <span className="sr-only">品牌筛选</span>
+          <select
+            value={view.brand}
+            onChange={(event) => setBrand(event.target.value)}
+            className="rounded-xl border border-white/10 bg-slate-950/60 px-2 py-1.5 text-[11px] text-slate-200 focus:border-brand-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
+          >
+            <option value="all">全部品牌</option>
+            {view.brands.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-slate-950/60 p-0.5">
+          {SORT_MODES.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setSort(option.id)}
+              aria-pressed={view.sort === option.id}
+              className={`rounded-md px-2 py-1 text-[10px] font-medium transition ${
+                view.sort === option.id ? 'bg-brand-500/20 text-brand-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div role="tabpanel" aria-label={view.activeCategory ? view.activeCategory.name : '配件列表'}>
+        {view.rows.length === 0 ? (
+          <p className="rounded-xl border border-white/5 bg-slate-950/40 px-3 py-10 text-center text-[11px] text-slate-500">
+            {emptyText}
+          </p>
+        ) : (
+          <>
+          {/* 桌面 / 平板：表格 */}
+          {/* 表格用 table-fixed：列宽由 thead 的百分比决定，内容再长也只会被 truncate 截断，
+              不会把表撑宽 —— 这是「恢复第一列后 1440/1024 仍不出现横向滚动」的关键。
+              auto layout 下 td 的 max-width 会被忽略，型号名会把列顶到 470px 宽。 */}
+          <div className="hidden max-h-[460px] overflow-auto rounded-xl border border-white/5 md:block">
+            <table className="w-full table-fixed border-collapse text-[11px]">
+              <thead className="sticky top-0 z-10 bg-slate-900/95 backdrop-blur">
+                <tr className="text-left text-[10px] uppercase tracking-wider text-slate-500">
+                  {/* 列宽策略（table-fixed 下由这里决定，目的是「第一列常显 + 永不横向溢出」）：
+                      型号 30%、规格列 120px、价格/涨跌/评分/外链固定 px，剩余空间由浏览器按列均摊。
+                      这样窄屏（1024 只剩两列规格）不会把空白全堆到最后一个空列上（那样会出现
+                      200px 的空外链列），宽屏也不会让「8」这种值独占 247px。 */}
+                  <th scope="col" className="w-[30%] px-2 py-2 font-medium">
+                    型号
+                  </th>
+                  {specLabels.map((label, index) => (
+                    <th
+                      key={label}
+                      scope="col"
+                      className={`w-[120px] px-2 py-2 font-medium ${specColumnClass(index)}`}
+                    >
+                      {label}
+                    </th>
+                  ))}
+                  <th scope="col" className="w-[84px] px-2 py-2 text-right font-medium">
+                    价格
+                  </th>
+                  <th scope="col" className="w-[76px] px-2 py-2 text-right font-medium">
+                    涨跌
+                  </th>
+                  <th scope="col" className="w-[86px] px-2 py-2 text-right font-medium">
+                    评分
+                  </th>
+                  <th scope="col" className="w-[34px] px-2 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.map((row) => (
+                  <tr key={row.id} className="border-t border-white/5 transition hover:bg-white/5">
+                    <td className="px-2 py-1.5">
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            row.price !== null ? 'bg-brand-400' : 'bg-slate-600'
+                          }`}
+                        />
+                        {/* min-w-0 是 truncate 生效的前提：flex 子项默认 min-width:auto，
+                            不加就不会被压缩，省略号永远不出现，列宽也就压不住 */}
+                        <span className="min-w-0 truncate text-slate-200" title={row.name}>
+                          {row.name}
+                        </span>
+                        <span className="shrink-0 rounded bg-white/5 px-1 text-[9px] text-slate-500">{row.brand}</span>
+                      </span>
+                    </td>
+                    {specLabels.map((label, index) => (
+                      <td
+                        key={label}
+                        className={`truncate px-2 py-1.5 text-slate-400 ${specColumnClass(index)}`}
+                        title={row.specs[label] || ''}
+                      >
+                        {row.specs[label] || PLACEHOLDER}
+                      </td>
+                    ))}
+                    <td className="cell-num px-2 py-1.5 text-slate-100">{formatUsd(row.price)}</td>
+                    <td className="cell-num px-2 py-1.5">
+                      <Change change={row.change} prevPrice={row.prevPrice} />
+                    </td>
+                    <td className="cell-num px-2 py-1.5">
+                      <Rating rating={row.rating} ratingCount={row.ratingCount} />
+                    </td>
+                    <td className="px-2 py-1.5 text-right">
+                      <ExternalLink href={row.url} label={row.name} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 手机：卡片列表（4 列动态规格在窄屏用表格必然横向溢出，直接换成卡片） */}
+          <ul className="flex flex-col gap-2 md:hidden">
+            {view.rows.map((row) => (
+              <li key={row.id} className="rounded-xl border border-white/5 bg-slate-950/40 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-slate-200" title={row.name}>
+                      {row.name}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500">
+                      <span className="rounded bg-white/5 px-1">{row.brand}</span>
+                      <Rating rating={row.rating} ratingCount={row.ratingCount} />
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="cell-num text-sm font-semibold text-slate-100">{formatUsd(row.price)}</p>
+                    <p className="cell-num text-[10px]">
+                      <Change change={row.change} prevPrice={row.prevPrice} />
+                    </p>
+                  </div>
+                </div>
+
+                {specLabels.some((label) => row.specs[label]) ? (
+                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
+                    {specLabels.map((label) =>
+                      row.specs[label] ? (
+                        <div key={label} className="flex min-w-0 items-baseline gap-1">
+                          <dt className="shrink-0 text-slate-500">{label}</dt>
+                          <dd className="truncate text-slate-300" title={row.specs[label]}>
+                            {row.specs[label]}
+                          </dd>
+                        </div>
+                      ) : null
+                    )}
+                  </dl>
+                ) : null}
+
+                <div className="mt-2 flex justify-end">
+                  <ExternalLink href={row.url} label={row.name} />
+                </div>
+              </li>
+            ))}
+          </ul>
+          </>
+        )}
+      </div>
+
+      <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-600">
+        <span>
+          口径：{view.note || '美国零售价（最低价），非中国行情，不含运费税费'}
+        </span>
+        <span className="text-slate-700">·</span>
+        <a
+          className="text-slate-500 hover:text-brand-300 hover:underline"
+          href={view.source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          数据来源 {view.source.name}
+        </a>
+        <span className="text-slate-700">·</span>
+        <span>与上方显卡 / 内存的三市场行情口径不同，请勿直接对比</span>
+      </p>
+    </section>
+  );
+}

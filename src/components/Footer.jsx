@@ -33,6 +33,19 @@ export default function Footer({ generatedAt, isSample, sourceUrl = 'https://vra
         不做汇率换算，跨市场比较请以每 GB 美元单价为参考。
       </p>
       <p className="mt-1 text-slate-600">
+        下方「全品类配件行情」（CPU / 主板 / 固态 / 电源 / 机箱 / 散热 / 显示器 / 键鼠 / 耳机）来自
+        <a
+          className="text-brand-400 hover:text-brand-300 hover:underline"
+          href="https://pcpartpicker.com"
+          target="_blank"
+          rel="noreferrer noopener"
+        >
+          PCPartPicker
+        </a>
+        （经 api.sh），是<b className="text-slate-500">美国零售最低价（USD）</b>
+        ，非中国行情、不含运费税费，与上述三市场口径不同，请勿直接对比。
+      </p>
+      <p className="mt-1 text-slate-600">
         本看板仅呈现聚合价格统计，不展示卖家个人信息，也不提供代购或交易功能。
       </p>
       {isSample ? (

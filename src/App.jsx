@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { buildMemoryBubbles, buildView, DEFAULT_MARKET, MARKETS } from './api/normalize.js';
 import { readMarket, readSelectedId, writeMarket, writeSelectedId } from './api/prefs.js';
+import ComponentsSection from './components/ComponentsSection.jsx';
 import DetailPanel from './components/DetailPanel.jsx';
 import ErrorBar from './components/ErrorBar.jsx';
 import Footer from './components/Footer.jsx';
@@ -12,6 +13,7 @@ import MoversBoard from './components/MoversBoard.jsx';
 import PartsTable from './components/PartsTable.jsx';
 import SampleBanner from './components/SampleBanner.jsx';
 import { ChartSkeleton, IndexSkeleton, TableSkeleton } from './components/Skeleton.jsx';
+import useComponents from './hooks/useComponents.js';
 import usePrices from './hooks/usePrices.js';
 import { selectIndexSeries, selectItemSeries } from './lib/history.js';
 
@@ -28,6 +30,9 @@ const DEFAULT_TREND_DAYS = 30;
  */
 export default function App() {
   const { data, history, isSample, error, historyError, status, refreshing, refresh } = usePrices();
+  // 第二数据源（全品类配件，美国零售价 USD）：状态完全独立，
+  // 它失败不该影响显卡 / 内存的三市场视图，所以不共用上面的 error / 错误条
+  const components = useComponents();
 
   const [market, setMarket] = useState(() => readMarket(DEFAULT_MARKET));
   const [selectedId, setSelectedId] = useState(() => readSelectedId(''));
@@ -164,6 +169,16 @@ export default function App() {
             </aside>
           </div>
         )}
+
+        {/* 全品类配件行情（第二数据源：PCPartPicker · 美国零售价 USD）
+            放在三栏 grid 之后、Footer 之前：它是全宽表，塞进任何一栏都会挤成两列短表 */}
+        <ComponentsSection
+          data={components.data}
+          isSample={components.isSample}
+          error={components.error}
+          status={components.status}
+          onRetry={components.refresh}
+        />
 
         <Footer
           generatedAt={view?.generatedAt || null}

@@ -59,6 +59,20 @@ export function formatMoney(value, currency = 'CNY', options = {}) {
 }
 
 /**
+ * 美元金额（全品类配件板块专用）。
+ *
+ * 为什么单独开一个单币种函数而不是每个调用处都写 formatMoney(x, 'USD')：
+ * 那个板块是**单一美元口径**（没有市场切换），散落的 'USD' 字面量一旦漏写一处，
+ * 就会出现「¥444.00 配美国零售价」的错币种展示 —— 集中在这里就不可能写错。
+ *
+ * @param {unknown} value
+ * @returns {string} 例如 $444.00 / —
+ */
+export function formatUsd(value) {
+  return formatMoney(value, 'USD');
+}
+
+/**
  * 紧凑金额（图表坐标轴用）：过万用 k 表示。
  * @param {unknown} value
  * @param {string} [currency]

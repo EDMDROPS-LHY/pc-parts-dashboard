@@ -1,0 +1,363 @@
+import { fetchJson, MEMORY_TTL_MS, resolveDataUrl } from './prices.js';
+import { toNumber } from '../utils/money.js';
+
+/**
+ * 全品类配件的数据层（只读静态 JSON）。
+ *
+ * 为什么**不**复用 normalize.js 的 buildView：
+ * buildView 是按「market」切 GPU / 内存条的 —— 它假设每一行都有 quotes[market]。
+ * 而本数据源只有美国零售价（USD），没有闲鱼 / eBay / 日亚之分。
+ * 一旦混进 buildView，切到「闲鱼」时这些美元配件会被整段过滤掉，
+ * 页面就会出现「明明有数据却空白」的错位。所以这里另起一层：
+ * 单一市场、单一货币、独立板块、独立的筛选与排序。
+ *
+ * 数据源分工（别混用）：
+ * - VRAMGlass（prices.json）：显卡 / 内存条，三市场，在售要价中位数；
+ * - PCPartPicker（components.json）：其余配件，美国零售最低价，USD。
+ *
+ * 同样不直连第三方接口：key 只存在于 CI（GitHub Actions Secrets），
+ * 前端只消费构建进 dist 的静态文件。
+ */
+
+/** 真实快照（Actions 每 12 小时更新） */
+export const COMPONENTS_PATH = 'data/components.json';
+/** 示例快照（仓库自带，保证「没接 key 也能完整跑起来」） */
+export const SAMPLE_COMPONENTS_PATH = 'data/sample-components.json';
+
+/** 单一货币：本口径只有美元 */
+export const COMPONENTS_CURRENCY = 'USD';
+
+/** 分组 → 中文小标题（Tab 上的分组标签） */
+export const GROUP_LABELS = {
+  core: '核心配件',
+  peripheral: '外设',
+};
+
+/** 排序选项（顺序即按钮顺序） */
+export const SORT_MODES = [
+  { id: 'popular', label: '热度' },
+  { id: 'price-asc', label: '价格↑' },
+  { id: 'price-desc', label: '价格↓' },
+  { id: 'rating', label: '评分' },
+];
+
+/** 默认排序（分类配置没给 sortHint 时兜底） */
+export const DEFAULT_SORT = 'popular';
+
+/** 模块级内存缓存：key → { value, at } */
+const memoryCache = new Map();
+
+/**
+ * 读内存缓存（TTL 默认 5 分钟，与 prices.js 一致）。
+ * @param {string} key
+ * @param {number} [ttl]
+ * @returns {any|null}
+ */
+function readMemory(key, ttl = MEMORY_TTL_MS) {
+  const hit = memoryCache.get(key);
+  if (!hit) return null;
+  if (!Number.isFinite(hit.at) || Date.now() - hit.at > ttl) {
+    memoryCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+/**
+ * 写内存缓存。
+ * @param {string} key
+ * @param {any} value
+ * @returns {void}
+ */
+function writeMemory(key, value) {
+  memoryCache.set(key, { value, at: Date.now() });
+}
+
+/** 清空内存缓存（测试与手动刷新用） */
+export function clearComponentsCache() {
+  memoryCache.clear();
+}
+
+/**
+ * 快照结构校验：至少一个分类且至少一个分类有商品。
+ *
+ * 这里有意与 scripts/lib/components-core.js 的同名函数各写一份：
+ * 前端 bundle 不能 import scripts/ 下的文件（那是 Node 侧脚本，混进来会污染产物），
+ * 而这条校验只有 5 行，重复的代价远小于错误的依赖方向。
+ *
+ * @param {unknown} doc
+ * @returns {boolean}
+ */
+export function isValidComponentsDoc(doc) {
+  if (!doc || typeof doc !== 'object') return false;
+  const categories = Array.isArray(doc.categories) ? doc.categories : [];
+  if (categories.length === 0) return false;
+  return categories.some((category) => Array.isArray(category?.items) && category.items.length > 0);
+}
+
+/**
+ * 归一化单个商品：字段缺失一律降级为 null / 空值，由展示层决定占位符。
+ * @param {unknown} raw
+ * @returns {object|null}
+ */
+export function normalizeComponentItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+  if (!id) return null;
+
+  const specs = {};
+  if (raw.specs && typeof raw.specs === 'object' && !Array.isArray(raw.specs)) {
+    Object.entries(raw.specs).forEach(([label, value]) => {
+      if (typeof value === 'string' && value.trim()) specs[label] = value;
+      else if (typeof value === 'number' && Number.isFinite(value)) specs[label] = String(value);
+    });
+  }
+
+  return {
+    id,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id,
+    url: typeof raw.url === 'string' ? raw.url : '',
+    image: typeof raw.image === 'string' ? raw.image : '',
+    price: toNumber(raw.price),
+    prevPrice: toNumber(raw.prevPrice),
+    change: toNumber(raw.change),
+    rating: toNumber(raw.rating),
+    ratingCount: toNumber(raw.ratingCount ?? raw.rating_count),
+    brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : '其他',
+    specs,
+  };
+}
+
+/**
+ * 归一化分类块（保留快照里的 specLabels 顺序，前端表头直接用它）。
+ * @param {unknown} raw
+ * @returns {object|null}
+ */
+export function normalizeComponentCategory(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+  if (!key) return null;
+
+  const items = (Array.isArray(raw.items) ? raw.items : []).map(normalizeComponentItem).filter(Boolean);
+  const specLabels = Array.isArray(raw.specLabels)
+    ? raw.specLabels.filter((label) => typeof label === 'string' && label)
+    : [];
+
+  // 快照没给 specLabels（老版本数据 / 手工编辑）时，用商品里出现过的规格键按出现顺序补齐，
+  // 保证表头最多少一列，但不会整张表没有规格列
+  const labels = specLabels.length > 0 ? specLabels : Array.from(new Set(items.flatMap((item) => Object.keys(item.specs))));
+
+  const group = raw.group === 'peripheral' ? 'peripheral' : 'core';
+
+  return {
+    key,
+    name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : key,
+    group,
+    groupLabel: GROUP_LABELS[group] || '其他',
+    sortHint: typeof raw.sortHint === 'string' ? raw.sortHint : DEFAULT_SORT,
+    specLabels: labels,
+    total: toNumber(raw.total),
+    count: items.length,
+    fetchedAt: typeof raw.fetchedAt === 'string' ? raw.fetchedAt : '',
+    carriedOver: raw.carriedOver === true,
+    items,
+  };
+}
+
+/**
+ * 归一化整份快照的分类列表。
+ * @param {unknown} doc
+ * @returns {object[]}
+ */
+export function normalizeComponentCategories(doc) {
+  const categories = doc && typeof doc === 'object' && Array.isArray(doc.categories) ? doc.categories : [];
+  return categories.map(normalizeComponentCategory).filter(Boolean);
+}
+
+/**
+ * 前端筛选：品牌（'all' 不过滤）+ 关键词（型号名 / 品牌 / 规格值）。
+ * 关键词匹配规格值是有意的 —— 用户会搜 "AM5"、"DDR5"、"144 Hz" 这种规格词，
+ * 只搜型号名会让这些搜索全部落空。
+ *
+ * @param {object[]} rows
+ * @param {{brand?: string, query?: string}} [options]
+ * @returns {object[]}
+ */
+export function filterComponentRows(rows, options = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const brand = typeof options.brand === 'string' && options.brand ? options.brand : 'all';
+  const keyword = typeof options.query === 'string' ? options.query.trim().toLowerCase() : '';
+
+  return list.filter((row) => {
+    if (brand !== 'all' && row.brand !== brand) return false;
+    if (!keyword) return true;
+    const haystack = `${row.name || ''} ${row.brand || ''} ${Object.values(row.specs || {}).join(' ')}`;
+    return haystack.toLowerCase().includes(keyword);
+  });
+}
+
+/**
+ * 前端排序。
+ *
+ * 「无报价的行永远排最后」是对所有排序模式统一生效的硬规则：
+ * 价格是 null 时任何价格方向都没有意义，把 null 当 0 会让它挤到最便宜的位置，
+ * 用户会以为「这台机箱只要 0 美元」。热度 / 评分模式下同样沉底，
+ * 保证用户看到的顺序稳定、可解释。
+ *
+ * @param {object[]} rows
+ * @param {string} [mode] 'popular' | 'price-asc' | 'price-desc' | 'rating'
+ * @returns {object[]} 新数组
+ */
+export function sortComponentRows(rows, mode = DEFAULT_SORT) {
+  const list = Array.isArray(rows) ? rows.slice() : [];
+  const sortMode = SORT_MODES.some((option) => option.id === mode) ? mode : DEFAULT_SORT;
+
+  const countOf = (row) => toNumber(row?.ratingCount) ?? -1;
+  const ratingOf = (row) => toNumber(row?.rating);
+  const priceOf = (row) => toNumber(row?.price);
+
+  return list.sort((left, right) => {
+    const priceA = priceOf(left);
+    const priceB = priceOf(right);
+    if (priceA === null && priceB !== null) return 1;
+    if (priceB === null && priceA !== null) return -1;
+
+    if (sortMode === 'price-asc' || sortMode === 'price-desc') {
+      if (priceA !== null && priceB !== null && priceA !== priceB) {
+        return sortMode === 'price-asc' ? priceA - priceB : priceB - priceA;
+      }
+    } else if (sortMode === 'rating') {
+      const ratingA = ratingOf(left);
+      const ratingB = ratingOf(right);
+      if (ratingA !== null && ratingB === null) return -1;
+      if (ratingB !== null && ratingA === null) return 1;
+      if ((ratingA ?? 0) !== (ratingB ?? 0)) return (ratingB ?? 0) - (ratingA ?? 0);
+      if (countOf(left) !== countOf(right)) return countOf(right) - countOf(left);
+    } else {
+      if (countOf(left) !== countOf(right)) return countOf(right) - countOf(left);
+      if ((ratingOf(left) ?? -1) !== (ratingOf(right) ?? -1)) return (ratingOf(right) ?? -1) - (ratingOf(left) ?? -1);
+    }
+
+    return String(left?.name || '').localeCompare(String(right?.name || ''), 'en');
+  });
+}
+
+/**
+ * 组装页面上「全品类配件行情」板块的视图模型（纯函数）。
+ *
+ * @param {unknown} doc components.json（或 sample-components.json）
+ * @param {{categoryKey?: string, brand?: string, query?: string, sort?: string}} [options]
+ * @returns {{
+ *   generatedAt: string, note: string, source: {name: string, url: string}, currency: string,
+ *   categories: object[], activeCategory: object|null, specLabels: string[],
+ *   brands: string[], rows: object[], sort: string, brand: string, query: string,
+ *   totalRows: number, quotedCount: number, hasItems: boolean, filteredEmpty: boolean,
+ * }}
+ */
+export function buildComponentView(doc, options = {}) {
+  const source = doc && typeof doc === 'object' ? doc : {};
+  const categories = normalizeComponentCategories(source);
+
+  const requestedKey = typeof options.categoryKey === 'string' ? options.categoryKey : '';
+  const activeCategory = categories.find((category) => category.key === requestedKey) || categories[0] || null;
+  const allRows = activeCategory ? activeCategory.items : [];
+
+  const brands = Array.from(new Set(allRows.map((row) => row.brand).filter(Boolean))).sort((left, right) =>
+    left.localeCompare(right, 'en')
+  );
+
+  // 切分类后原本选中的品牌可能不存在（例如 CPU 里没有 ASUS）：静默退回「全部」，
+  // 否则用户看到的是空表 + 「没有匹配的配件」，会误以为该分类没数据
+  const requestedBrand = typeof options.brand === 'string' && options.brand ? options.brand : 'all';
+  const brand = requestedBrand !== 'all' && !brands.includes(requestedBrand) ? 'all' : requestedBrand;
+
+  const query = typeof options.query === 'string' ? options.query : '';
+  const sortHint = activeCategory?.sortHint || DEFAULT_SORT;
+  const sort = SORT_MODES.some((option) => option.id === options.sort)
+    ? options.sort
+    : SORT_MODES.some((option) => option.id === sortHint)
+      ? sortHint
+      : DEFAULT_SORT;
+
+  const rows = sortComponentRows(filterComponentRows(allRows, { brand, query }), sort);
+
+  return {
+    generatedAt: typeof source.generatedAt === 'string' ? source.generatedAt : '',
+    note: typeof source.note === 'string' ? source.note : '',
+    source: {
+      name: typeof source.source?.name === 'string' ? source.source.name : 'PCPartPicker',
+      url: typeof source.source?.url === 'string' ? source.source.url : 'https://pcpartpicker.com',
+      via: typeof source.source?.via === 'string' ? source.source.via : '',
+    },
+    currency: typeof source.source?.currency === 'string' ? source.source.currency : COMPONENTS_CURRENCY,
+    categories: categories.map((category) => ({
+      key: category.key,
+      name: category.name,
+      group: category.group,
+      groupLabel: category.groupLabel,
+      count: category.count,
+      total: category.total,
+      hasItems: category.count > 0,
+      sortHint: category.sortHint,
+    })),
+    activeCategory,
+    specLabels: activeCategory ? activeCategory.specLabels : [],
+    brands,
+    rows,
+    sort,
+    brand,
+    query,
+    totalRows: allRows.length,
+    quotedCount: allRows.filter((row) => row.price !== null).length,
+    hasItems: allRows.length > 0,
+    filteredEmpty: allRows.length > 0 && rows.length === 0,
+  };
+}
+
+/**
+ * 加载配件快照，失败时回退示例数据。
+ *
+ * isSample 必须来自「实际读了哪个文件」，不能在调用处猜 —— 否则会出现
+ * 「真实数据配示例提示」这种自相矛盾的展示。
+ *
+ * @param {{force?: boolean, fetchImpl?: Function}} [options]
+ * @returns {Promise<{data: object|null, isSample: boolean, error: string|null, sourceUrl: string}>}
+ */
+export async function loadComponents(options = {}) {
+  const fetchImpl = options.fetchImpl;
+  const cacheKey = 'components';
+  if (!options.force) {
+    const cached = readMemory(cacheKey);
+    if (cached) return cached;
+  }
+
+  const realUrl = resolveDataUrl(COMPONENTS_PATH);
+  let error = null;
+
+  try {
+    const doc = await fetchJson(realUrl, { fetchImpl });
+    if (!isValidComponentsDoc(doc)) throw new Error('配件快照结构异常');
+    const result = { data: doc, isSample: false, error: null, sourceUrl: realUrl };
+    writeMemory(cacheKey, result);
+    return result;
+  } catch (firstError) {
+    error = firstError instanceof Error ? firstError.message : String(firstError);
+  }
+
+  const sampleUrl = resolveDataUrl(SAMPLE_COMPONENTS_PATH);
+  try {
+    const doc = await fetchJson(sampleUrl, { fetchImpl });
+    if (!isValidComponentsDoc(doc)) throw new Error('示例数据结构异常');
+    const result = { data: doc, isSample: true, error, sourceUrl: sampleUrl };
+    writeMemory(cacheKey, result);
+    return result;
+  } catch (secondError) {
+    const sampleMessage = secondError instanceof Error ? secondError.message : String(secondError);
+    return {
+      data: null,
+      isSample: true,
+      error: `${error || '配件快照加载失败'}；示例数据也不可用（${sampleMessage}）`,
+      sourceUrl: sampleUrl,
+    };
+  }
+}
