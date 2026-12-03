@@ -149,8 +149,14 @@ fi
 npm run build
 [[ -d dist ]] || die "构建失败：未生成 dist 目录"
 [[ -f dist/index.html ]] || die "构建产物异常：dist/index.html 不存在"
-# 子路径部署的关键校验：产物里的资源必须带 /pc/ 前缀，否则线上会全是 404
-grep -q '"/pc/assets/' dist/index.html || warn "dist/index.html 未引用 /pc/assets/，请确认 vite.config.js 里 base: '/pc/'"
+# 子路径部署的硬门禁：产物里的资源必须带 /pc/ 前缀，否则线上会全是 404。
+# 这里必须「不命中就中止」而不是只 warn：带错前缀的包发上线后，
+# 首页能打开但所有 JS/CSS 都 404 —— 用户看到的是白屏，排查成本远高于现在退出。
+# 匹配模式只取 '/pc/assets/'（不带引号）：HTML 属性可能用双引号、单引号甚至无引号，
+# 写死 '"/pc/assets/' 会在后两种写法下漏判，反而把坏包放过去。
+grep -q '/pc/assets/' dist/index.html || die "dist/index.html 里没有 /pc/ 前缀（找不到 /pc/assets/），
+       多半是 vite.config.js 的 base 被改错（应为 base: '/pc/'）。
+       继续部署会把坏包发上线（首页能开、所有静态资源 404），已中止，远端未做任何改动。"
 ok "本地构建完成"
 
 # ---- 4. 打包 ---------------------------------------------------------------
