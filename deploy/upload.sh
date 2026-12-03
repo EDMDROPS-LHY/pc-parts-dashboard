@@ -309,7 +309,7 @@ if (( DATA_CHECK_FAILED )); then
   echo "       修复：检查 nginx 是否漏了 location ^~ /pc/data/ 段（见 deploy/nginx.conf），"
   echo "             然后 sudo nginx -t && sudo systemctl reload nginx —— 不需要重新部署。"
   echo "       自检命令：curl -s http://127.0.0.1/pc/data/sample-prices.json | head -c 60"
-else
-  echo "回滚命令（如需）：ssh ${TARGET} \"sudo rm -rf '${REMOTE_DIR}' && sudo mv '${REMOTE_DIR}.bak' '${REMOTE_DIR}'\""
 fi
+# 回滚命令始终打印：它是逃生通道，不该因为某条自检失败就藏起来
+echo "回滚命令（如需）：ssh ${TARGET} \"sudo rm -rf '${REMOTE_DIR}' && sudo mv '${REMOTE_DIR}.bak' '${REMOTE_DIR}'\""
 echo "提示：如果打不开，先确认云厂商安全组/防火墙已放行 80 端口，再确认 nginx 是否 reload 过。"
