@@ -134,9 +134,9 @@ GitHub Actions（每 6 小时，cron: 0 */6 * * *）
         │  VRAMGLASS_KEY（Secrets）
         ▼
 scripts/fetch-prices.mjs
-        │  ① GET /v1/usage          → 查额度（0 次消耗）
-        │  ② GET /v1/price-index    → 指数（1 次）
-        │  ③ GET /v1/prices?ids=…   → 批量报价（每批 10 个 id，33 个 id ≈ 4 次）
+        │  ① GET /v1/usage          → 查额度（0 次消耗，开跑前后各一次）
+        │  ② GET /v1/price-index?market=… → 指数（3 次：闲鱼 / eBay / 日亚各一套值）
+        │  ③ GET /v1/prices?ids=…   → 批量报价（每批 10 个 id，32 个 id = 4 次）
         │  ④ GET /v1/prices/{id}/history → 仅 --history-limit=N 时（默认 0 次）
         ▼
 public/data/prices.json   最新快照（前端优先读）
@@ -146,7 +146,11 @@ data/history.json         累积历史（唯一真相源，保留 180 天）
 npm run build → scripts/sync-data.mjs 把 data/history.json 复制进 public/data/ → dist/
 ```
 
-额度预算：每轮约 5 次（usage 0 + index 1 + 批量 4），一天 4 轮 ≈ 20 次，安全落在 50 次/天以内。
+额度预算：每轮 **7 次**（usage 0 + index 3 + 批量 4），一天 4 轮 = 28 次，落在 50 次/天以内（余 22 次给手动补抓）。
+
+> 指数为什么是 3 次而不是 1 次：`/v1/price-index` 的指数**按市场分别计算**（同一天闲鱼 104.82 / eBay 116.64 /
+> 日亚 114.23），只抓默认的 eBay 再给三个 Tab 共用，切到闲鱼就会显示 eBay 的指数 —— 数据串味比没有更糟。
+> 三个市场的指数在 `prices.json` 里存成 `index.byMarket`，前端按当前市场取用，历史也按 `日期 + 市场` 分开累积。
 
 ### 第二条管道：全品类配件（每 12 小时）
 
@@ -307,8 +311,13 @@ curl -I https://raw.githubusercontent.com/<owner>/<repo>/main/public/data/prices
 
 - 来源：[PCPartPicker](https://pcpartpicker.com) 商品数据，经 [api.sh](https://api.sh) 转发（`https://api.api.sh/pcpartpicker/v1/products`）
 - 口径：**美国零售最低价（USD）**，不含运费、税费、运费险；不做汇率换算、不与国内行情对标
-- 规格：每个分类 3–4 列关键规格（CPU 核心数/频率/TDP，主板芯片组/插槽/板型…），
+- 规格：每个分类 4 列关键规格（CPU 核心数/频率/加速频率/TDP，主板插槽/板型/最大内存/内存插槽…），
   由 `scripts/component-categories.js` 的映射表把上游英文键转成中文表头，**缺字段只少一列、不报错**
+- 字段名以**真实响应**为准：api.sh 每类只返回 4–6 个 spec 键，而且和 PCPartPicker 页面上的键名不完全一致
+  （没有 `Chipset`，只有 `Socket / CPU`、`Memory Max`、`Memory Slots`；键盘是 `Backlit` 不是 `Backlight`）。
+  第一版按猜测写的映射导致主板芯片组、SSD 读取速度、散热类型等 6 列**整列 0% 覆盖**，已按 10 类实测结果重写。
+- 防御：`buildCategoryBlock` 会剔除本轮覆盖率 <5% 的规格列 —— 上游哪天悄悄删掉一个字段，页面只会少一列，
+  不会出现一整列「—」的死列。
 - 涨跌：**本站自算**（本次最低价 vs 上一次快照最低价，保留 4 位小数）；首次快照与本次无报价都显示「—」
 - 引用：每行右侧有外链图标，回链到 PCPartPicker 商品页
 - 覆盖范围有限：**每个分类只取第 1 页（≤100 条，按热度排序）**，不是全库；这是额度与页面可用性的折中
