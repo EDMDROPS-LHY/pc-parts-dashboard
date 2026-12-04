@@ -1486,7 +1486,7 @@
     {
       "key": "monitor",
       "name": "显示器",
-      "group": "core",
+      "group": "peripheral",
       "sortHint": "popular",
       "specLabels": [
         "尺寸",

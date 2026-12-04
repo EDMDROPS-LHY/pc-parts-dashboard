@@ -407,6 +407,21 @@ describe('分类配置', () => {
     ]);
   });
 
+  it('分组：显示器属于外设，主机内配件属于核心配件', () => {
+    // 显示器是外接设备，不该和 CPU / 主板 / 电源这些主机内配件混在一组。
+    // 这条断言防的是「改分组时只改了一处、另一处又改回去」。
+    const byGroup = (group) => COMPONENT_CATEGORIES.filter((c) => c.group === group).map((c) => c.key);
+    expect(byGroup('core')).toEqual([
+      'cpu',
+      'motherboard',
+      'internal-hard-drive',
+      'power-supply',
+      'case',
+      'cpu-cooler',
+    ]);
+    expect(byGroup('peripheral')).toEqual(['monitor', 'keyboard', 'mouse', 'headphones']);
+  });
+
   it('配置自检通过：key 唯一、分组合法、每类 3–4 个规格字段且都有中文表头', () => {
     expect(validateCategoryConfig()).toEqual([]);
     COMPONENT_CATEGORIES.forEach((category) => {

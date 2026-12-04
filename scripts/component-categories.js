@@ -110,7 +110,9 @@ export const COMPONENT_CATEGORIES = [
   {
     key: 'monitor',
     name: '显示器',
-    group: 'core',
+    // 显示器是外接设备，不属于主机内的核心配件；放进「外设」组，
+    // 与键盘 / 鼠标 / 耳机同组（Tab 分组界面上更符合直觉）
+    group: 'peripheral',
     sortHint: 'popular',
     specFields: [
       { label: '尺寸', keys: ['Screen Size', 'Size', 'Display Size'] },
