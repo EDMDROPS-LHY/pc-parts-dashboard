@@ -44,13 +44,22 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
             </svg>
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              装机行情
+            {/* 站名：品牌 + 品类。保持单一文本节点（不拆 span）——
+                拆开做双色会让 `<h1>` 的文本不再连续，SSR 断言、页面内查找、
+                复制粘贴都拿到 "Conlor的电脑..." 还是断的，视觉收益不值这个代价。
+                字号随屏分级：390px 下「Conlor的电脑装机行情」约 198px，
+                可用宽度 302px，text-lg 单行放得下。 */}
+            <h1 className="text-lg font-semibold tracking-tight text-white sm:text-2xl">
+              Conlor的电脑装机行情
             </h1>
             {/* text-balance：窄屏下这行会折成两行，不加平衡会把「配件」拆到两行去
-                （「全品类配 / 件（USD）」），单看很别扭 */}
+                （「全品类配 / 件（USD）」），单看很别扭。
+                括号里的市场列表整体 nowrap：否则断成「（闲鱼 ·」/「eBay · 日亚）」，
+                括号悬在行尾，比断在标点处更难读。
+                注意这一行不要换行断在中文与 <span> 之间 —— JSX 会把换行变成空格，
+                结果变成「三市场比价 （闲鱼…」。 */}
             <p className="mt-0.5 text-balance text-[11px] text-slate-400 sm:text-xs">
-              显卡 / 内存 · 三市场比价（闲鱼 · eBay · 日亚）· 全品类配件（USD）
+              显卡 / 内存 · 三市场比价<span className="whitespace-nowrap">（闲鱼 · eBay · 日亚）</span>· 全品类配件（USD）
             </p>
           </div>
         </div>

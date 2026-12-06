@@ -257,7 +257,7 @@ describe('SSR 冒烟：Header / Footer / 提示条', () => {
     const html = renderToStaticMarkup(
       h(Header, { updatedAt: '2025-01-10T06:00:00.000Z', refreshing: false, onRefresh: () => {} })
     );
-    expect(html).toContain('装机行情');
+    expect(html).toContain('Conlor的电脑装机行情');
     expect(html).toContain('显卡 / 内存');
     expect(html).toContain('2025-01-10 14:00');
     expect(html).toContain('刷新');

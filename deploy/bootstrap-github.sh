@@ -60,7 +60,7 @@ REPO_NAME="$REPO_NAME" node -e '
     private: false,
     has_issues: false,
     has_wiki: false,
-    description: "装机行情：显卡/内存三市场行情（闲鱼/eBay/日亚）+ 全品类配件美国零售价",
+    description: "Conlor的电脑装机行情：显卡/内存三市场行情（闲鱼/eBay/日亚）+ 全品类配件美国零售价",
   }), "utf8");
 ' "$PAYLOAD_FILE"
 
