@@ -23,7 +23,7 @@ export const TREND_WINDOWS = [
  *   title?: string,
  * }} props
  */
-export default function TrendChart({ series, currency = 'CNY', days = 30, onDaysChange, title = '价格趋势' }) {
+export default function TrendChart({ series, currency = 'CNY', days = 30, onDaysChange, title = '价格趋势', loading = false }) {
   const points = Array.isArray(series?.points) ? series.points : [];
   const change = series?.change ?? null;
 
@@ -122,7 +122,7 @@ export default function TrendChart({ series, currency = 'CNY', days = 30, onDays
         option={option}
         height={216}
         empty={points.length < 2}
-        emptyText="暂无历史数据（历史快照从首次抓取开始累积，需要至少 2 天）"
+        emptyText={loading ? '正在加载历史趋势…' : '暂无历史数据（历史快照从首次抓取开始累积，需要至少 2 天）'}
       />
 
       {points.length >= 2 ? (

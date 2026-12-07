@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import { buildMarketRows, MARKETS } from '../api/normalize.js';
 import TrendChart from './TrendChart.jsx';
 import {
   changeArrow,
@@ -11,8 +13,48 @@ import {
   formatPerGb,
 } from '../utils/money.js';
 
+function MarketComparison({ row }) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="mb-3">
+      <h3 id={headingId} className="mb-2 text-xs font-semibold text-slate-200">同型号三市场比价</h3>
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+        {MARKETS.map((market) => {
+          const [quote] = buildMarketRows([row], market.id);
+          const active = market.id === row.market;
+          const time = formatDateTime(quote.publishedAt);
+          return (
+            <section
+              key={market.id}
+              aria-label={`${market.label}报价`}
+              className={`min-w-0 rounded-lg border px-1.5 py-2 sm:px-2.5 ${active ? 'border-brand-400/40 bg-brand-500/10' : 'border-white/10 bg-slate-950/40'}`}
+            >
+              <h4 className="flex flex-wrap items-baseline gap-x-1.5 text-xs font-semibold text-slate-200">
+                {market.label}
+                <span className="text-[10px] font-normal text-slate-400">{quote.currency}</span>
+              </h4>
+              <p className="mt-1.5 break-words text-xs font-semibold text-white tnum sm:text-sm">
+                {quote.hasQuote ? formatMoney(quote.price, quote.currency) : '暂无报价'}
+              </p>
+              <dl className="mt-1.5 space-y-1 text-[10px] text-slate-400">
+                <div><dt className="inline">在售样本：</dt><dd className="inline tnum">{formatCount(quote.sampleCount)}</dd></div>
+                <div><dt>报价时间</dt><dd className="tnum">{time}</dd></div>
+              </dl>
+              {quote.stale ? <p className="mt-1 text-[10px] text-amber-200">报价滞后</p> : null}
+              {active ? <p className="mt-1 text-[10px] text-brand-300">当前市场</p> : null}
+            </section>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+        各市场显示原币在售要价中位数，非成交价。成色、运费和税费可能不同，不按原币数字评选最低价。报价时间为北京时间。
+      </p>
+    </section>
+  );
+}
+
 /**
- * 选中型号详情：价格块 + 关键参数 + 30/90 天趋势 + 外链。
+ * 选中型号详情：三市场比价 + 当前市场指标及趋势。
  *
  * @param {{
  *   row: object|null,
@@ -20,9 +62,11 @@ import {
  *   series: object,
  *   days: number,
  *   onDaysChange: (days: number) => void,
+ *   historyLoading?: boolean,
+ *   detailRef?: import('react').Ref<HTMLElement>,
  * }} props
  */
-export default function DetailPanel({ row, marketLabel = '', series, days, onDaysChange }) {
+export default function DetailPanel({ row, marketLabel = '', series, days, onDaysChange, historyLoading = false, detailRef }) {
   if (!row) {
     return (
       <section className="panel p-4">
@@ -39,7 +83,7 @@ export default function DetailPanel({ row, marketLabel = '', series, days, onDay
   const inStockText = row.hasQuote ? `${formatCount(row.sampleCount)} 条在售` : '—';
 
   return (
-    <section className="panel p-4">
+    <section ref={detailRef} id="part-detail" tabIndex={-1} className="panel scroll-mt-4 p-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold text-white" title={row.name}>
@@ -78,6 +122,8 @@ export default function DetailPanel({ row, marketLabel = '', series, days, onDay
           </svg>
         </a>
       </div>
+
+      <MarketComparison row={row} />
 
       {row.hasQuote ? (
         <div className="mb-3 flex flex-wrap items-end gap-4 rounded-xl border border-white/5 bg-slate-950/40 px-3 py-2.5">
@@ -122,11 +168,12 @@ export default function DetailPanel({ row, marketLabel = '', series, days, onDay
         days={days}
         onDaysChange={onDaysChange}
         title="价格趋势"
+        loading={historyLoading}
       />
 
       <dl className="mt-3 grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-3">
         <div className="rounded-lg border border-white/5 bg-slate-950/40 px-2 py-1.5">
-          <dt className="stat-label">显存</dt>
+          <dt className="stat-label">{row.type === 'memory_kit' ? '容量' : '显存'}</dt>
           <dd className="font-semibold text-slate-200 tnum">
             {formatMemorySize(row.memoryGb)}
             {row.memoryType ? ` ${row.memoryType}` : ''}

@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useRef } from 'react';
-import * as echarts from 'echarts/core';
-import { BarChart, LineChart, ScatterChart } from 'echarts/charts';
-import { GridComponent, LegendComponent, TooltipComponent, MarkLineComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-// 按需注册：只打包实际用到的图表与组件，显著减小体积
-echarts.use([
-  LineChart,
-  BarChart,
-  ScatterChart,
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  MarkLineComponent,
-  CanvasRenderer,
-]);
+let enginePromise;
+function loadEngine() {
+  enginePromise ||= Promise.all([
+    import('echarts/core').then(({ use, init }) => ({ use, init })),
+    import('echarts/charts').then(({ LineChart, ScatterChart }) => [LineChart, ScatterChart]),
+    import('echarts/components').then(({ GridComponent, TooltipComponent, LegendComponent, MarkLineComponent }) => (
+      [GridComponent, TooltipComponent, LegendComponent, MarkLineComponent]
+    )),
+    import('echarts/renderers').then(({ CanvasRenderer }) => CanvasRenderer),
+  ]).then(([engine, charts, components, renderer]) => {
+    engine.use([...charts, ...components, renderer]);
+    return engine;
+  }).catch((error) => {
+    enginePromise = undefined;
+    throw error;
+  });
+  return enginePromise;
+}
 
 /**
  * ECharts 通用封装。
@@ -46,6 +49,21 @@ export default function ChartBase({
 }) {
   const holderRef = useRef(null);
   const chartRef = useRef(null);
+  const [engine, setEngine] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const needsChart = Boolean(option) && !empty;
+
+  useEffect(() => {
+    if (!needsChart) return undefined;
+    let active = true;
+    setFailed(false);
+    loadEngine().then((value) => {
+      if (active) setEngine(value);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [needsChart]);
   // 事件回调每次渲染都可能变（依赖闭包里的 selectedId 等），用 ref 存最新值，
   // 避免因为回调换引用就整体解绑重绑
   const eventsRef = useRef(onEvents);
@@ -55,8 +73,7 @@ export default function ChartBase({
 
   useEffect(() => {
     const holder = holderRef.current;
-    if (!holder) return undefined;
-    if (typeof echarts?.init !== 'function') return undefined;
+    if (!holder || !engine || !needsChart) return undefined;
     // Canvas 2D 不可用的环境（jsdom 测试、极老浏览器、被策略禁用 canvas）里
     // echarts.init 会拿到 null context 并在 setOption 时炸掉整个组件树。
     // 这里先探一次，不可用就只保留空容器 —— 图表缺失是降级，白屏是事故。
@@ -66,9 +83,12 @@ export default function ChartBase({
     } catch (error) {
       hasCanvas = false;
     }
-    if (!hasCanvas) return undefined;
+    if (!hasCanvas) {
+      setFailed(true);
+      return undefined;
+    }
 
-    const chart = echarts.init(holder, null, { renderer: 'canvas' });
+    const chart = engine.init(holder, null, { renderer: 'canvas' });
     chartRef.current = chart;
 
     let frameId = 0;
@@ -92,7 +112,7 @@ export default function ChartBase({
       chart.dispose();
       chartRef.current = null;
     };
-  }, []);
+  }, [engine, needsChart]);
 
   // 只关心「绑了哪些事件名」：同名事件不重复绑定，具体回调走 ref 取最新
   const eventKey = useMemo(() => Object.keys(onEvents || {}).sort().join(','), [onEvents]);
@@ -118,7 +138,7 @@ export default function ChartBase({
       if (typeof chart.isDisposed === 'function' && chart.isDisposed()) return;
       proxies.forEach(([name, proxy]) => chart.off(name, proxy));
     };
-  }, [eventKey]);
+  }, [eventKey, engine, needsChart]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -128,7 +148,9 @@ export default function ChartBase({
       return;
     }
     chart.setOption(option, notMerge);
-  }, [option, empty, notMerge]);
+  }, [option, empty, notMerge, engine, needsChart]);
+
+  const statusText = empty ? emptyText : needsChart && failed ? '图表暂不可用' : needsChart && !engine ? '正在加载图表…' : '';
 
   return (
     <div
@@ -138,9 +160,9 @@ export default function ChartBase({
       style={fill ? undefined : { height }}
     >
       <div ref={holderRef} className="h-full w-full" />
-      {empty ? (
+      {statusText ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
-          {emptyText}
+          {statusText}
         </div>
       ) : null}
     </div>

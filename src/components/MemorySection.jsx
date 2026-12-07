@@ -13,11 +13,12 @@ import {
  * @param {{
  *   title: string,
  *   rows: object[],
- *   currency: string,
  *   accent: string,
+ *   onSelect?: (id: string) => void,
+ *   selectedId?: string,
  * }} props
  */
-function MemoryGroup({ title, rows, currency, accent }) {
+function MemoryGroup({ title, rows, accent, onSelect, selectedId }) {
   const list = Array.isArray(rows) ? rows : [];
 
   return (
@@ -64,6 +65,18 @@ function MemoryGroup({ title, rows, currency, accent }) {
                       </span>
                     ) : null}
                   </span>
+                  {onSelect ? (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md px-1.5 py-1 text-[10px] font-medium text-brand-300 hover:bg-brand-500/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-400"
+                      aria-label={`比价：${row.name}`}
+                      aria-controls="part-detail"
+                      aria-current={selectedId === row.id ? 'true' : undefined}
+                      onClick={() => onSelect(row.id)}
+                    >
+                      比价
+                    </button>
+                  ) : null}
                 </div>
               </li>
             );
@@ -84,7 +97,7 @@ function MemoryGroup({ title, rows, currency, accent }) {
  *   marketLabel: string,
  * }} props
  */
-export default function MemorySection({ groups, bubbles, currency = 'CNY', marketLabel = '' }) {
+export default function MemorySection({ groups, bubbles, currency = 'CNY', marketLabel = '', onSelect, selectedId }) {
   const ddr5 = Array.isArray(groups?.ddr5) ? groups.ddr5 : [];
   const ddr4 = Array.isArray(groups?.ddr4) ? groups.ddr4 : [];
   const others = Array.isArray(groups?.others) ? groups.others : [];
@@ -106,10 +119,10 @@ export default function MemorySection({ groups, bubbles, currency = 'CNY', marke
         </div>
       ) : (
         <div className="mb-2 flex flex-col gap-2">
-          <MemoryGroup title="DDR5" rows={ddr5} currency={currency} accent="#38bdf8" />
-          <MemoryGroup title="DDR4" rows={ddr4} currency={currency} accent="#818cf8" />
+          <MemoryGroup title="DDR5" rows={ddr5} accent="#38bdf8" onSelect={onSelect} selectedId={selectedId} />
+          <MemoryGroup title="DDR4" rows={ddr4} accent="#818cf8" onSelect={onSelect} selectedId={selectedId} />
           {others.length > 0 ? (
-            <MemoryGroup title="其他代际" rows={others} currency={currency} accent="#94a3b8" />
+            <MemoryGroup title="其他代际" rows={others} accent="#94a3b8" onSelect={onSelect} selectedId={selectedId} />
           ) : null}
         </div>
       )}

@@ -17,7 +17,7 @@ import { loadComponents } from '../api/components.js';
  *   refresh: () => void,
  * }}
  */
-export default function useComponents() {
+export default function useComponents(enabled = true) {
   const [state, setState] = useState({
     data: null,
     isSample: false,
@@ -30,6 +30,7 @@ export default function useComponents() {
   const aliveRef = useRef(true);
   // 进行中的请求标记，防止连点刷新并发打同一份文件
   const inFlightRef = useRef(false);
+  const hasRealSnapshot = useRef(false);
 
   const run = useCallback(async (force) => {
     if (inFlightRef.current) return;
@@ -38,15 +39,16 @@ export default function useComponents() {
     setState((prev) => ({ ...prev, refreshing: true }));
 
     try {
-      const result = await loadComponents({ force });
+      const result = await loadComponents({ force, allowSample: !hasRealSnapshot.current });
       if (!aliveRef.current) return;
-      setState({
-        data: result.data,
-        isSample: result.isSample,
+      if (result.data) hasRealSnapshot.current = !result.isSample;
+      setState((prev) => ({
+        data: result.data ?? prev.data,
+        isSample: result.data ? result.isSample : prev.isSample,
         error: result.error,
-        status: result.data ? 'ready' : 'error',
+        status: result.data || prev.data ? 'ready' : 'error',
         refreshing: false,
-      });
+      }));
     } catch (fatal) {
       if (!aliveRef.current) return;
       setState((prev) => ({
@@ -62,11 +64,11 @@ export default function useComponents() {
 
   useEffect(() => {
     aliveRef.current = true;
-    run(false);
+    if (enabled) run(false);
     return () => {
       aliveRef.current = false;
     };
-  }, [run]);
+  }, [enabled, run]);
 
   const refresh = useCallback(() => {
     run(true);

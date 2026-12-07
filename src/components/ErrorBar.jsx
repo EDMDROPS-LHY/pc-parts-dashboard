@@ -13,12 +13,12 @@
  *   hasData?: boolean,
  * }} props
  */
-export default function ErrorBar({ error, historyError, onRetry, refreshing, hasData = false }) {
-  // 只要还有可展示的数据（哪怕是示例数据），就不该弹红色硬错误 —— 那是顶部琥珀条的事
+export default function ErrorBar({ error, historyError, onRetry, refreshing, hasData = false, hasHistory = false, isSample = false }) {
   const showHardError = Boolean(error) && !hasData;
+  const showSnapshotError = Boolean(error) && hasData && !isSample;
   const showHistoryError = Boolean(historyError) && hasData;
 
-  if (!showHardError && !showHistoryError) return null;
+  if (!showHardError && !showSnapshotError && !showHistoryError) return null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -40,6 +40,11 @@ export default function ErrorBar({ error, historyError, onRetry, refreshing, has
         </div>
       ) : null}
 
+      {showSnapshotError ? (
+        <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+          显卡／内存行情重新加载失败，仍显示上次成功加载的报价（{error}）。
+        </div>
+      ) : null}
       {showHistoryError ? (
         <div
           role="status"
@@ -49,7 +54,7 @@ export default function ErrorBar({ error, historyError, onRetry, refreshing, has
             i
           </span>
           <span className="min-w-0 flex-1">
-            历史趋势数据暂不可用（{historyError}），趋势图显示为「暂无历史数据」，价格与涨跌榜不受影响。
+            历史趋势数据暂不可用（{historyError}），{hasHistory ? '仍显示上次的历史趋势' : '暂无可用历史趋势'}，价格与涨跌榜不受影响。
           </span>
           <button type="button" className="btn-ghost" onClick={onRetry} disabled={refreshing}>
             {refreshing ? '重试中…' : '重新拉取'}

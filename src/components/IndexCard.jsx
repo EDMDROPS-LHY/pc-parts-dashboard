@@ -14,7 +14,7 @@ import { changeArrow, changeClass, formatMonthDay, formatPercent, toNumber } fro
  *   marketLabel?: string,
  * }} props
  */
-export default function IndexCard({ index, series, marketLabel = '' }) {
+export default function IndexCard({ index, series, marketLabel = '', historyLoading = false }) {
   const points = Array.isArray(series) ? series : [];
   const value = toNumber(index?.value);
   const base = toNumber(index?.base);
@@ -123,8 +123,8 @@ export default function IndexCard({ index, series, marketLabel = '' }) {
           <p className="mt-1 text-[10px] text-slate-500">近 {points.length} 天指数走势（本地累积快照）</p>
         </div>
       ) : (
-        <div className="mt-3 flex items-center justify-center rounded-xl border border-white/5 bg-slate-950/30 px-3 py-4 text-[11px] text-slate-500">
-          指数趋势将在累积 2 天以上快照后显示
+        <div className="mt-3 flex min-h-[68px] items-center justify-center rounded-xl border border-white/5 bg-slate-950/30 px-3 py-4 text-[11px] text-slate-500">
+          {historyLoading ? '正在加载指数趋势…' : '指数趋势将在累积 2 天以上快照后显示'}
         </div>
       )}
 

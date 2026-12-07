@@ -17,6 +17,7 @@ import { loadHistory, loadPrices } from '../api/prices.js';
  *   isSample: boolean,
  *   error: string|null,
  *   historyError: string|null,
+ *   historyLoading: boolean,
  *   status: 'loading'|'ready'|'error',
  *   refreshing: boolean,
  *   refresh: () => void,
@@ -31,7 +32,10 @@ export default function usePrices() {
     historyError: null,
     status: 'loading',
     refreshing: false,
+    historyLoading: true,
   });
+
+  const hasRealSnapshot = useRef(false);
 
   // 组件是否还挂载着：异步回调回来时用它兜底
   const aliveRef = useRef(true);
@@ -45,29 +49,48 @@ export default function usePrices() {
     setState((prev) => ({ ...prev, refreshing: true }));
 
     try {
-      // 先取价格快照，再取历史：历史要不要回退到示例数据，取决于价格快照本身是不是示例。
-      // 两个文件都不大（本地静态 JSON），串行的额外延迟可以接受，
-      // 换来的是「绝不出现真实价格配演示趋势」这种会误导用户的混合视图。
-      const priceResult = await loadPrices({ force });
-      const historyResult = await loadHistory({ force, allowSample: priceResult.isSample });
-
+      const priceResult = await loadPrices({ force, allowSample: !hasRealSnapshot.current });
       if (!aliveRef.current) return;
+      if (!priceResult.data) {
+        setState((prev) => ({
+          ...prev,
+          error: priceResult.error,
+          status: prev.data ? 'ready' : 'error',
+          refreshing: false,
+          historyLoading: false,
+        }));
+        return;
+      }
 
-      setState({
+      hasRealSnapshot.current = !priceResult.isSample;
+      // 先显示报价；切换真实/示例来源时，立即清掉上一种来源的趋势。
+      setState((prev) => ({
+        ...prev,
         data: priceResult.data,
-        history: historyResult.history,
         isSample: priceResult.isSample,
         error: priceResult.error,
+        history: prev.isSample === priceResult.isSample ? prev.history : null,
+        historyError: null,
+        historyLoading: true,
+        status: 'ready',
+      }));
+
+      const historyResult = await loadHistory({ force, allowSample: priceResult.isSample });
+      if (!aliveRef.current) return;
+      setState((prev) => ({
+        ...prev,
+        history: historyResult.history ?? prev.history,
         historyError: historyResult.error,
-        status: priceResult.data ? 'ready' : 'error',
+        historyLoading: false,
         refreshing: false,
-      });
+      }));
     } catch (fatal) {
       if (!aliveRef.current) return;
       setState((prev) => ({
         ...prev,
         error: fatal instanceof Error ? fatal.message : String(fatal),
-        status: 'error',
+        status: prev.data ? 'ready' : 'error',
+        historyLoading: false,
         refreshing: false,
       }));
     } finally {

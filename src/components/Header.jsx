@@ -95,7 +95,8 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
             className="btn-primary"
             onClick={onRefresh}
             disabled={refreshing}
-            aria-label="刷新数据"
+            aria-label="重新加载行情"
+            title="重新读取本站已发布的显卡、内存和配件行情，不触发数据抓取"
           >
             <svg
               className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
@@ -110,7 +111,7 @@ export default function Header({ updatedAt, refreshing, onRefresh, stale = false
               <path d="M21 12a9 9 0 1 1-3.2-6.9" />
               <path d="M21 3v6h-6" />
             </svg>
-            {refreshing ? '刷新中' : '刷新'}
+            {refreshing ? '加载中…' : '重新加载行情'}
           </button>
 
           <button

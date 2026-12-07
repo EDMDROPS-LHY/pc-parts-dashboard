@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildMemoryBubbles, buildView, DEFAULT_MARKET, MARKETS } from './api/normalize.js';
 import { readMarket, readSelectedId, writeMarket, writeSelectedId } from './api/prefs.js';
 import ComponentsSection from './components/ComponentsSection.jsx';
@@ -26,15 +26,36 @@ const DEFAULT_TREND_DAYS = 30;
  *
  * 数据流刻意是单向的：
  *   prices.json + history.json → buildView(市场) → 各卡片只吃「已经按市场切好」的行
- * 这样切市场时不需要每个组件自己去挑报价，也就不可能出现「部分卡片还是旧市场」的错位。
+ * 选中行额外保留同型号的各市场报价，供详情比价使用。
  */
 export default function App() {
-  const { data, history, isSample, error, historyError, status, refreshing, refresh } = usePrices();
+  const { data, history, isSample, error, historyError, historyLoading, status, refreshing, refresh } = usePrices();
   // 第二数据源（全品类配件，美国零售价 USD）：状态完全独立，
   // 它失败不该影响显卡 / 内存的三市场视图，所以不共用上面的 error / 错误条
-  const components = useComponents();
+  const [componentsEnabled, setComponentsEnabled] = useState(false);
+  const componentsRef = useRef(null);
+  const components = useComponents(componentsEnabled);
+  const refreshComponents = components.refresh;
+  const reloading = refreshing || components.refreshing;
+
+  useEffect(() => {
+    if (componentsEnabled) return undefined;
+    if (typeof IntersectionObserver !== 'function') {
+      setComponentsEnabled(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setComponentsEnabled(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: '300px 0px' });
+    observer.observe(componentsRef.current);
+    return () => observer.disconnect();
+  }, [componentsEnabled]);
 
   const [market, setMarket] = useState(() => readMarket(DEFAULT_MARKET));
+  const detailRef = useRef(null);
   const [selectedId, setSelectedId] = useState(() => readSelectedId(''));
   const [trendDays, setTrendDays] = useState(DEFAULT_TREND_DAYS);
 
@@ -80,9 +101,17 @@ export default function App() {
     writeSelectedId(id);
   }, []);
 
+  const handleMemoryCompare = useCallback((id) => {
+    handleSelect(id);
+    detailRef.current?.focus({ preventScroll: true });
+    detailRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [handleSelect]);
+
   const handleRefresh = useCallback(() => {
     refresh();
-  }, [refresh]);
+    refreshComponents();
+    setComponentsEnabled(true);
+  }, [refresh, refreshComponents]);
 
   const devices = view ? view.devices : [];
   const showSkeleton = !view && (status === 'loading' || refreshing);
@@ -94,7 +123,7 @@ export default function App() {
       <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-3 sm:gap-4">
         <Header
           updatedAt={view?.generatedAt || null}
-          refreshing={refreshing}
+          refreshing={reloading}
           onRefresh={handleRefresh}
           stale={Boolean(view?.stale)}
           isSample={isSample}
@@ -105,9 +134,11 @@ export default function App() {
         <ErrorBar
           error={error}
           historyError={historyError}
-          onRetry={handleRefresh}
+          onRetry={refresh}
           refreshing={refreshing}
           hasData={Boolean(view)}
+          hasHistory={Boolean(history)}
+          isSample={isSample}
         />
 
         <MarketTabs markets={view?.markets || MARKETS} active={market} onChange={handleMarketChange} />
@@ -136,7 +167,7 @@ export default function App() {
           <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-[336px_minmax(0,1fr)_336px]">
             {/* 左：指数大卡 + 涨跌榜 */}
             <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
-              <IndexCard index={view?.index} series={indexSeries} marketLabel={view?.market?.label || ''} />
+              <IndexCard index={view?.index} series={indexSeries} marketLabel={view?.market?.label || ''} historyLoading={historyLoading} />
               <MoversBoard
                 movers={view?.movers}
                 selectedId={selectedRow?.id || ''}
@@ -159,6 +190,8 @@ export default function App() {
                 series={itemSeries}
                 days={trendDays}
                 onDaysChange={setTrendDays}
+                historyLoading={historyLoading}
+                detailRef={detailRef}
               />
             </main>
 
@@ -169,6 +202,8 @@ export default function App() {
                 bubbles={memoryBubbles}
                 currency={view?.market?.currency || 'CNY'}
                 marketLabel={view?.market?.label || ''}
+                onSelect={handleMemoryCompare}
+                selectedId={selectedRow?.id || ''}
               />
             </aside>
           </div>
@@ -176,13 +211,16 @@ export default function App() {
 
         {/* 全品类配件行情（第二数据源：PCPartPicker · 美国零售价 USD）
             放在三栏 grid 之后、Footer 之前：它是全宽表，塞进任何一栏都会挤成两列短表 */}
-        <ComponentsSection
-          data={components.data}
-          isSample={components.isSample}
-          error={components.error}
-          status={components.status}
-          onRetry={components.refresh}
-        />
+        <div ref={componentsRef}>
+          <ComponentsSection
+            data={components.data}
+            isSample={components.isSample}
+            error={components.error}
+            status={components.status}
+            refreshing={components.refreshing}
+            onRetry={refreshComponents}
+          />
+        </div>
 
         <Footer
           generatedAt={view?.generatedAt || null}

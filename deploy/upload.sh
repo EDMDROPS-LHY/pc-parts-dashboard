@@ -219,6 +219,12 @@ fi
 sudo rm -rf "$NEW_DIR"
 sudo mkdir -p "$NEW_DIR"
 sudo tar -xzf "$REMOTE_TMP" -C "$NEW_DIR"
+# 发版只更新应用；现有真实快照由服务器的同步任务管理，避免用本地旧数据覆盖线上行情。
+for snapshot in prices.json components.json history.json; do
+  if [ -s "$REMOTE_DIR/data/$snapshot" ]; then
+    sudo cp -p "$REMOTE_DIR/data/$snapshot" "$NEW_DIR/data/$snapshot"
+  fi
+done
 sudo chown -R www-data:www-data "$NEW_DIR"
 sudo chmod -R a+rX "$NEW_DIR"
 

@@ -135,9 +135,10 @@ export async function fetchJson(url, options = {}) {
 export async function loadPrices(options = {}) {
   const fetchImpl = options.fetchImpl;
   const cacheKey = 'prices';
+  const allowSample = options.allowSample !== false;
   if (!options.force) {
     const cached = readMemory(cacheKey);
-    if (cached) return cached;
+    if (cached && (allowSample || !cached.isSample)) return cached;
   }
 
   const realUrl = resolveDataUrl(PRICES_PATH);
@@ -152,6 +153,8 @@ export async function loadPrices(options = {}) {
   } catch (firstError) {
     error = firstError instanceof Error ? firstError.message : String(firstError);
   }
+
+  if (!allowSample) return { data: null, isSample: false, error, sourceUrl: realUrl };
 
   const sampleUrl = resolveDataUrl(SAMPLE_PATH);
   try {

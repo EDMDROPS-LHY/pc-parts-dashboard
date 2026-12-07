@@ -193,7 +193,7 @@ export default function PartsTable({ rows, marketLabel = '', selectedId = '', on
       </div>
 
       <p className="mt-2 text-[10px] text-slate-600">
-        点击任意行查看该型号的 30 / 90 天趋势与详细参数。
+        点击任意行查看三市场比价、30 / 90 天趋势与详细参数。
       </p>
     </section>
   );
