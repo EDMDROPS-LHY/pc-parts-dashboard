@@ -295,11 +295,12 @@ export function buildCategoryBlock(options) {
   if (!category || typeof category.key !== 'string') return null;
 
   const products = payload && Array.isArray(payload.products) ? payload.products : [];
-  const items = sortComponentItems(
-    products
-      .map((raw) => normalizeProduct(raw, category.specFields, prevIndex))
-      .filter(Boolean)
-  );
+  const byId = new Map();
+  for (const raw of products) {
+    const item = normalizeProduct(raw, category.specFields, prevIndex);
+    if (item && !byId.has(item.id)) byId.set(item.id, item);
+  }
+  const items = sortComponentItems([...byId.values()]);
 
   const configured = Array.isArray(category.specFields) ? category.specFields : [];
 
@@ -331,6 +332,32 @@ export function buildCategoryBlock(options) {
     fetchedAt,
     items,
   };
+}
+
+export async function collectProductPages(loadPage, pageLimit = 1) {
+  const products = [];
+  let total = null;
+  let requests = 0;
+  let credits = 0;
+
+  for (let page = 1; page <= pageLimit; page += 1) {
+    try {
+      const { payload, requests: pageRequests } = await loadPage(page);
+      requests += pageRequests;
+      credits += toNumber(payload?.credits_used) ?? 1;
+      if (!Array.isArray(payload?.products)) throw new Error('接口响应缺少商品列表');
+      total ??= toNumber(payload.total);
+      products.push(...payload.products);
+      if (!payload.products.length || (total !== null && products.length >= total)) break;
+    } catch (error) {
+      return {
+        error: `第 ${page} 页：${error?.message || error}`,
+        requests: requests + (toNumber(error?.attempts) ?? 0),
+        credits,
+      };
+    }
+  }
+  return { payload: { products, total }, requests, credits };
 }
 
 /**

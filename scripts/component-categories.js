@@ -162,6 +162,13 @@ export const COMPONENT_CATEGORIES = [
 /** 全部合法分类 key（顺序与 Tab 一致） */
 export const CATEGORY_KEYS = COMPONENT_CATEGORIES.map((category) => category.key);
 
+// 其他分类仍抓第 1 页；重点分类多抓一页，给重试和手动运行保留额度。
+const EXPANDED_SEARCH_CATEGORIES = new Set(['cpu', 'motherboard', 'internal-hard-drive']);
+
+export function getCategoryPageLimit(key) {
+  return EXPANDED_SEARCH_CATEGORIES.has(key) ? 2 : 1;
+}
+
 /**
  * 按 key 取分类配置。
  * @param {string} key

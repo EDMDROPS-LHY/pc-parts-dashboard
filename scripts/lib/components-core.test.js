@@ -4,6 +4,7 @@ import {
   buildComponentsDoc,
   buildPrevPriceIndex,
   buildProductsUrl,
+  collectProductPages,
   computeChange,
   inferBrand,
   isValidComponentsDoc,
@@ -28,6 +29,32 @@ import {
  * 首次运行没有基准价、上游少了 specs 键、价格是 null、并发窗口算错。
  * 这些逻辑放在 scripts/lib/ 里，正是为了让它们可以被这样直接断言。
  */
+
+describe('collectProductPages', () => {
+  const load = (products, total, credits_used = 1) => ({ payload: { products, total, credits_used }, requests: 1 });
+
+  it('合并两页，按 ID 去重并保留先出现的报价', async () => {
+    const loadPage = vi.fn()
+      .mockResolvedValueOnce(load([{ id: 'a', name: 'A', price: 10 }], 3))
+      .mockResolvedValueOnce(load([{ id: 'a', name: 'A', price: 20 }, { id: 'b', name: 'B', price: 30 }], 3));
+    const result = await collectProductPages(loadPage, 2);
+    const block = buildCategoryBlock({ category: getCategory('cpu'), payload: result.payload });
+    expect(loadPage.mock.calls).toEqual([[1], [2]]);
+    expect(result).toMatchObject({ requests: 2, credits: 2 });
+    expect(block).toMatchObject({ total: 3, count: 2 });
+    expect(block.items.find(({ id }) => id === 'a').price).toBe(10);
+  });
+
+  it('首页已覆盖目录时不再请求，并将第二页失败交给快照回退流程', async () => {
+    const complete = vi.fn().mockResolvedValue(load([{ id: 'a' }], 1));
+    await collectProductPages(complete, 2);
+    expect(complete).toHaveBeenCalledTimes(1);
+    const failing = vi.fn()
+      .mockResolvedValueOnce(load([{ id: 'a' }], 5))
+      .mockRejectedValueOnce(Object.assign(new Error('请求失败'), { attempts: 3 }));
+    expect(await collectProductPages(failing, 2)).toEqual({ error: '第 2 页：请求失败', requests: 4, credits: 1 });
+  });
+});
 
 describe('computeChange', () => {
   it('有基准时算出相对涨跌（小数，保留 4 位）', () => {

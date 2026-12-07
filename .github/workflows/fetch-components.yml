@@ -8,7 +8,7 @@ name: fetch-components
 # 3. 时间错开（本工作流 :00 */12，显卡工作流 :00 */6）：两边同时跑只会让 Actions 排队，
 #    也会让「到底哪份数据出问题」变得更难排查。
 #
-# 额度：1000 免费 credits/月，1 credit/次请求；10 分类 × 2 轮/天 = 20 次/天 ≈ 600/月，留 400 余量。
+# 额度：每轮最多 13 次，31 天最多 806 次（不含重试和手动运行）。
 on:
   schedule:
     # UTC 时间；与 fetch-prices 的 0 */6 * * * 错开到每 12 小时
@@ -62,8 +62,7 @@ jobs:
         env:
           APISH_KEY: ${{ secrets.APISH_KEY }}
           ONLY: ${{ github.event.inputs.only }}
-        # 脚本内部：按分类请求第 1 页（10 次请求），5xx 退避重试 2 次，
-        # 单分类失败只记录并跳过（有上一次数据时沿用），全部失败则以退出码 1 结束。
+        # CPU、主板、固态 / 硬盘最多抓两页，其余一页；失败的分类沿用上次快照。
         run: |
           if [ -n "${ONLY}" ]; then
             node scripts/fetch-components.mjs --only="${ONLY}"

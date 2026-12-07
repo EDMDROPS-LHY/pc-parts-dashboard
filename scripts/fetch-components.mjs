@@ -14,20 +14,21 @@
  *   APISH_KEY=xxx node scripts/fetch-components.mjs --only=cpu,case
  *   APISH_KEY=xxx node scripts/fetch-components.mjs --concurrency=2
  *
- * 额度预算：1 credit / 次请求，10 个分类 × 1 页 = 10 次/轮；
- * 每 12 小时一轮 → 20 次/天 ≈ 600 次/月，落在免费 1000 credits/月 以内（留 400 余量给重试与手动运行）。
+ * 额度预算：10 个分类的首页 + 3 个重点分类的第二页，最多 13 次/轮（不含重试）；
+ * 每 12 小时一轮，30 天最多 780 次。
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-import { CATEGORY_KEYS, selectCategories, validateCategoryConfig } from './component-categories.js';
+import { CATEGORY_KEYS, getCategoryPageLimit, selectCategories, validateCategoryConfig } from './component-categories.js';
 import {
   API_BASE,
   buildCategoryBlock,
   buildComponentsDoc,
   buildPrevPriceIndex,
   buildProductsUrl,
+  collectProductPages,
   isValidComponentsDoc,
   parseScriptArgs,
   runWithConcurrency,
@@ -81,7 +82,7 @@ class ApiError extends Error {
 }
 
 /**
- * 请求单个分类的第 1 页。
+ * 请求指定分类的一页。
  *
  * 重试策略（对方无速率限制，但偶发 5xx 很常见）：
  * - 网络错误 / 5xx：退避重试 2 次（总共 3 次尝试）；
@@ -121,13 +122,17 @@ async function callProducts(categoryKey, options) {
     }
 
     if (response.ok) {
-      const payload = await response.json();
-      // 接口约定里正常响应是 { category, total, products: [...] }；
-      // 也见过 { success: false, error } 形状的软失败，一并当错误处理
-      if (payload && payload.success === false) {
-        throw new ApiError(`接口返回失败：${payload.error || '未知原因'}`, response.status, '');
+      try {
+        const payload = await response.json();
+        if (payload?.success === false) {
+          throw new ApiError(`接口返回失败：${payload.error || '未知原因'}`, response.status, '');
+        }
+        return { payload, requests: attempts };
+      } catch (error) {
+        const failure = new ApiError(error?.message || '接口响应不是有效 JSON', response.status, '');
+        failure.attempts = attempts;
+        throw failure;
       }
-      return { payload: payload && typeof payload === 'object' ? payload : {}, requests: attempts };
     }
 
     const bodyText = await response.text().catch(() => '');
@@ -179,27 +184,17 @@ async function callProducts(categoryKey, options) {
  * @returns {Promise<{block?: object, error?: string, requests: number, credits: number}>}
  */
 async function fetchCategory(category, options) {
-  try {
-    const { payload, requests } = await callProducts(category.key, { key: options.key });
-    const block = buildCategoryBlock({
-      category,
-      payload,
-      prevIndex: options.prevIndex,
-      fetchedAt: new Date().toISOString(),
-    });
-    const credits = toNumber(payload?.credits_used);
-    return {
-      block,
-      requests,
-      credits: credits === null ? 1 : credits,
-    };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : String(error),
-      requests: toNumber(error?.attempts) ?? 1,
-      credits: 0,
-    };
+  const result = await collectProductPages(
+    (page) => callProducts(category.key, { key: options.key, page }),
+    getCategoryPageLimit(category.key)
+  );
+  if (result.error) return result;
+
+  const block = buildCategoryBlock({ category, payload: result.payload, prevIndex: options.prevIndex });
+  if (!block?.items.length && result.payload.total !== 0) {
+    return { ...result, error: '未收到有效商品' };
   }
+  return { block, requests: result.requests, credits: result.credits };
 }
 
 /**
@@ -209,15 +204,17 @@ async function fetchCategory(category, options) {
  */
 function printPlan(categories) {
   console.log('[dry-run] 未发出任何请求，以下是将要请求的内容：');
-  categories.forEach((category, index) => {
-    console.log(
-      `  ${index + 1}. GET ${buildProductsUrl(category.key, 1, API_BASE_URL)}  （1 credit · ${category.name}）`
-    );
-  });
+  let planned = 0;
+  for (const category of categories) {
+    for (let page = 1; page <= getCategoryPageLimit(category.key); page += 1) {
+      planned += 1;
+      console.log(`  ${planned}. GET ${buildProductsUrl(category.key, page, API_BASE_URL)}  （1 credit · ${category.name}）`);
+    }
+  }
   console.log('');
-  console.log(`  分类数：${categories.length}（全部 ${CATEGORY_KEYS.length} 个）；预计消耗 ${categories.length} credits`);
+  console.log(`  分类数：${categories.length}（全部 ${CATEGORY_KEYS.length} 个）；最多 ${planned} credits（不含重试）`);
   console.log('  认证头：x-api-key（来自环境变量 APISH_KEY）');
-  console.log('  说明：只抓第 1 页（每页最多 100 条），不翻页');
+  console.log('  说明：CPU、主板、固态 / 硬盘最多两页，其余一页；目录已读完时停止。');
 }
 
 /**
@@ -329,10 +326,16 @@ async function main() {
     }
   });
 
-  if (blocks.length === 0) {
-    console.error('[FAIL] 所有分类都抓取失败（可能是 key 失效或接口变更），未写入任何文件，线上快照保持不变。');
+  if (failed.length === categories.length) {
+    console.error('[FAIL] 本轮没有分类成功更新，未写入任何文件，原快照保持不变。');
     process.exitCode = 1;
     return;
+  }
+
+  // 手动只刷新部分分类时，保留没有请求的分类，避免调试运行缩小搜索覆盖。
+  const requested = new Set(categories.map((category) => category.key));
+  for (const [categoryKey, previous] of prevBlocks) {
+    if (!requested.has(categoryKey) && CATEGORY_KEYS.includes(categoryKey)) blocks.push(previous);
   }
 
   // 保持分类顺序稳定（= Tab 顺序），避免并发完成顺序不同导致 diff 抖动
