@@ -130,6 +130,58 @@ export function normalizeChangeBasis(raw) {
 }
 
 /**
+ * 把涨跌基准口径渲染成「行内 tooltip 之外」的两处文案片段。
+ *
+ * 为什么要单独抽出来：面板提示与表头 tooltip 必须和**行内 tooltip 说同一件事**。
+ * 历史库不足 7 天时，实际基准是 4 天前（12-03），行内写「4 天前 $127.27（2026-12-03）」，
+ * 而面板还写「涨跌对比 7 天前」——同一张表两个天数，用户一眼就能看出矛盾。
+ * 所以文案一律跟着**实际基准天数 `usedDays`** 走，`windowDays` 只用来判断「是否已满窗口」。
+ *
+ * 四种输入（都有单测）：
+ * - 满 7 天（`usedDays === windowDays`）→ 简化成「对比 7 天前」，不挂日期（句子别太长）；
+ * - 不足 7 天 → 「对比 4 天前（基准 2026-12-03）」；
+ * - 退化到上一轮快照 → 「涨跌暂对比上一轮」；
+ * - `changeBasis` 缺失 / 老版本数据 → 两段都返回空字符串（不显示，绝不谎称 7 天）。
+ *
+ * 为什么还要拆出 `phrase`：窄屏防断词要用 `whitespace-nowrap` 把整句锁住，但**前导的「 · 」
+ * 必须留在 nowrap 元素外面**。因为 `·`（U+00B7）前面默认不允许断行，若把「 · 涨跌对比 …」
+ * 整块锁进 nowrap，浏览器就找不到「更新」后面的合法断点，只能退回去把「更新」拆成
+ * 「更 / 新」——断词从「7 天前」转移到「更新」身上，问题看起来修好了其实没修好。
+ * 所以分隔符单独成一个文本节点（自带可断的空格），段落里锁住的只有短语本身。
+ *
+ * @param {unknown} changeBasis 快照里的 `changeBasis`（或已归一化的同结构对象）
+ * @returns {{hint: string, phrase: string, headerTitle: string}}
+ *   `hint`：panel-hint 后面追加的片段（自带前导「 · 」；空串表示不显示）
+ *   `phrase`：`hint` 去掉前导「 · 」的部分，供 `whitespace-nowrap` 包住
+ *   `headerTitle`：`<th>涨跌` 的 title（空串表示不挂 tooltip）
+ */
+export function formatBasisLabel(changeBasis) {
+  const basis = normalizeChangeBasis(changeBasis);
+  if (basis.method === 'previous-snapshot') {
+    const phrase = '涨跌暂对比上一轮';
+    return { hint: ` · ${phrase}`, phrase, headerTitle: '对比上一轮快照的最低报价（历史不足 7 天）' };
+  }
+  if (basis.method !== 'history') return { hint: '', phrase: '', headerTitle: '' };
+
+  const windowDays = basis.windowDays;
+  // 只有拿到整数天数才敢写进句子；缺 usedDays（老快照）就退回窗口天数
+  const usedDays =
+    Number.isFinite(basis.usedDays) && basis.usedDays > 0 ? Math.round(basis.usedDays) : windowDays;
+
+  if (!basis.usedDate || usedDays === windowDays) {
+    // 历史已满窗口：不需要再挂日期（「对比 7 天前（基准 …）」反而会让窄屏提示折行）
+    const phrase = `涨跌对比 ${usedDays} 天前`;
+    return { hint: ` · ${phrase}`, phrase, headerTitle: `对比 ${usedDays} 天前的最低报价` };
+  }
+  const phrase = `涨跌对比 ${usedDays} 天前（基准 ${basis.usedDate}）`;
+  return {
+    hint: ` · ${phrase}`,
+    phrase,
+    headerTitle: `对比 ${usedDays} 天前的最低报价（基准 ${basis.usedDate}）`,
+  };
+}
+
+/**
  * 归一化单个商品：字段缺失一律降级为 null / 空值，由展示层决定占位符。
  * @param {unknown} raw
  * @returns {object|null}

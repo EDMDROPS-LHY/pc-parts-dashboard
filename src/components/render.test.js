@@ -884,19 +884,55 @@ describe('涨跌列：历史基线口径的展示', () => {
   const table = () => screen.getByRole('table');
   const rowOf = (name) => within(table()).getByText(name).closest('tr');
 
-  it('表头「涨跌」带 7 天口径的 title，但文本仍是「涨跌」（窄屏不挤爆）', () => {
+  it('表头「涨跌」的 title 用**实际**基准天数（4 天），文本仍是「涨跌」（窄屏不挤爆）', () => {
     render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
     const header = within(table()).getByRole('columnheader', { name: '涨跌' });
     expect(header.textContent.trim()).toBe('涨跌');
-    expect(header.getAttribute('title')).toBe('对比 7 天前的最低报价');
+    // 该 fixture 的 changeBasis 是 { windowDays: 7, usedDays: 4, usedDate: '2026-12-03' }
+    expect(header.getAttribute('title')).toBe('对比 4 天前的最低报价（基准 2026-12-03）');
   });
 
-  it('面板提示行写明「涨跌对比 7 天前」，不让人猜基准', () => {
+  it('面板提示与行内 tooltip 说同一个天数（不会「表头说 7 天、每行说 4 天」）', () => {
     render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
     // 芯片标签也是「美国零售价 · USD」，所以要限定到 panel-hint 那一行
     const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
     expect(hint.className).toContain('panel-hint');
+    expect(hint.textContent).toContain('涨跌对比 4 天前（基准 2026-12-03）');
+    expect(hint.textContent).not.toContain('涨跌对比 7 天前');
+    // 行内 tooltip 的天数必须与提示行一致
+    const cell = within(rowOf('AMD Ryzen 5 9600X')).getByText(/\+3\.0%/);
+    expect(cell.getAttribute('title')).toContain('4 天前');
+  });
+
+  it('窄屏不断词：口径短语整串裹在 whitespace-nowrap 里（390px 不会把「7 天前」拆成「7 天 / 前」）', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
+    // 行内容器加 text-balance：折行时各行长短更均匀，不会把最后一小节挤成一个孤字
+    expect(hint.className).toContain('text-balance');
+    const nowrapTexts = Array.from(hint.querySelectorAll('span.whitespace-nowrap')).map((el) => el.textContent);
+    // 整串短语落在同一个小节里 —— 中文任意两字之间都能断行，
+    // 只有把短语锁进 nowrap 元素，浏览器才会「要么整串留下、要么整体换行」
+    expect(nowrapTexts).toContain('· 涨跌对比 4 天前（基准 2026-12-03）');
+    // 锁行元素的**首个字符必须是「·」而不是空格**：分隔符前的空格留在外面当断点，
+    // 否则「更新」后面无处可断，浏览器会把「更新」拆成「更 / 新」（390px 实测踩过这个坑）
+    expect(nowrapTexts.every((text) => !text.startsWith(' '))).toBe(true);
+    // 分隔符仍在（空格 + span 一起构成），提示行整体文案与改动前逐字一致
+    expect(hint.textContent).toContain(' · 涨跌对比 4 天前（基准 2026-12-03）');
+    // 分类计数小节同样锁行，避免行尾吊着一个孤零零的「 · 」
+    expect(nowrapTexts.some((text) => /^· \S.* \d+\/\d+ 款有报价$/.test(text))).toBe(true);
+  });
+
+  it('历史已满 7 天时两边都简化为「7 天前」，不挂日期', () => {
+    const fullWeek = {
+      ...BASIS_DOC,
+      changeBasis: { windowDays: 7, usedDate: '2026-11-30', usedDays: 7, method: 'history' },
+    };
+    render(h(ComponentsSection, { data: fullWeek, status: 'ready' }));
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
     expect(hint.textContent).toContain('涨跌对比 7 天前');
+    expect(hint.textContent).not.toContain('基准');
+    const header = within(table()).getByRole('columnheader', { name: '涨跌' });
+    expect(header.getAttribute('title')).toBe('对比 7 天前的最低报价');
   });
 
   it('单行 tooltip 写「4 天前 $169.00（2026-12-03）」，不再是含糊的「上次」', () => {

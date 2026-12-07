@@ -78,7 +78,11 @@ check(
 );
 
 // 4. 配件表格：主板 4 列规格且首行有值
+// 配件板块改成「进视口才挂载」（IntersectionObserver + 300px 预取）之后，
+// 直接找 section 会一直等不到 —— 必须先滚到底把观察器触发，再等它挂载完成。
+await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 const parts = page.locator('section[aria-label="全品类配件行情"]');
+await parts.waitFor({ state: 'visible', timeout: 30000 });
 await parts.scrollIntoViewIfNeeded();
 await page.getByRole('tab', { name: /^主板/ }).click();
 await page.waitForTimeout(500);

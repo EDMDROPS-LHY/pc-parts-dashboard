@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { buildComponentView, SORT_MODES } from '../api/components.js';
+import { buildComponentView, formatBasisLabel, SORT_MODES } from '../api/components.js';
 import {
   changeClass,
   formatDateTime,
@@ -252,33 +252,44 @@ export default function ComponentsSection({
   const catalogIncomplete = !isSample && (catalogTotal == null || catalogTotal > view.totalRows);
   const catalogUrl = activeKey ? `https://pcpartpicker.com/products/${encodeURIComponent(activeKey)}/` : '';
 
-  // 涨跌口径提示：看板里「涨跌」到底是跟 7 天前还是跟上一轮比，必须写出来。
-  // 历史不足时如实写「暂对比上一轮」，不要假装已经是 7 天口径。
-  const basisWindowDays = view.changeBasis.windowDays ?? 7;
-  const basisHint =
-    view.changeBasis.method === 'history'
-      ? ` · 涨跌对比 ${basisWindowDays} 天前`
-      : view.changeBasis.method === 'previous-snapshot'
-        ? ' · 涨跌暂对比上一轮'
-        : '';
+  // 涨跌口径提示：看板里「涨跌」到底是跟几天前比，必须写出来，而且必须和**行内 tooltip 同一个天数**。
+  // 历史库不足 7 天时实际基准是 4 天前（12-03），若这里还写死 windowDays 就会出现
+  // 「表头说 7 天、每行说 4 天」的自相矛盾 —— 所以统一交给 formatBasisLabel 产出。
+  const basisLabel = formatBasisLabel(view.changeBasis);
   // 该分类本轮抓取失败、沿用上一次快照：用于把「取不到基准」的 tooltip 说清楚
   const carriedOver = view.activeCategory?.carriedOver === true;
-  const changeHeaderTitle =
-    view.changeBasis.method === 'history'
-      ? `对比 ${basisWindowDays} 天前的最低报价`
-      : view.changeBasis.method === 'previous-snapshot'
-        ? '对比上一轮快照的最低报价（历史不足 7 天）'
-        : '';
 
   return (
     <section className="panel p-4" aria-label="全品类配件行情">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="panel-title">全品类配件行情</h2>
-          <p className="panel-hint">
+          {/*
+            text-balance：390px 下这行会折成 2 行，浏览器默认折行会把「7 天前」拆成「7 天 / 前」
+            （中文没有词间空格，任意两个汉字之间都是断点）。所以要把整句短语锁进 whitespace-nowrap。
+
+            但**分隔符前面那个空格必须留在锁行元素外面**：如果连空格一起锁住，
+            「更新」后面就没有合法断点了，浏览器会退回去把「更新」拆成「更 / 新」
+            ——根据 U+00B7 前不允许断行的规则，390px 实测就是这么断的。
+            现在的写法是「普通文本空格 + span 内以 · 开头的短语」，换行时「 · 涨跌对比 …」
+            整体搬到下一行（与 Header.jsx 里「（闲鱼 · eBay · 日亚）」同一套思路）。
+          */}
+          <p className="panel-hint text-balance">
             美国零售价 · USD · PCPartPicker，每 12 小时更新
-            {basisHint}
-            {view.activeCategory ? ` · ${view.activeCategory.name} ${view.quotedCount}/${view.totalRows} 款有报价` : ''}
+            {basisLabel.phrase ? (
+              <>
+                {' '}
+                <span className="whitespace-nowrap">{`· ${basisLabel.phrase}`}</span>
+              </>
+            ) : null}
+            {view.activeCategory ? (
+              <>
+                {' '}
+                <span className="whitespace-nowrap">
+                  {`· ${view.activeCategory.name} ${view.quotedCount}/${view.totalRows} 款有报价`}
+                </span>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -443,7 +454,7 @@ export default function ComponentsSection({
                   <th scope="col" className="w-[84px] px-2 py-2 text-right font-medium">
                     价格
                   </th>
-                  <th scope="col" className="w-[76px] px-2 py-2 text-right font-medium" title={changeHeaderTitle}>
+                  <th scope="col" className="w-[76px] px-2 py-2 text-right font-medium" title={basisLabel.headerTitle}>
                     涨跌
                   </th>
                   <th scope="col" className="w-[86px] px-2 py-2 text-right font-medium">

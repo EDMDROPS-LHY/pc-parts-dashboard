@@ -6,6 +6,7 @@ import {
   buildComponentView,
   clearComponentsCache,
   filterComponentRows,
+  formatBasisLabel,
   isValidComponentsDoc,
   loadComponents,
   normalizeChangeBasis,
@@ -424,5 +425,70 @@ describe('loadComponents 降级链', () => {
 describe('排序选项常量', () => {
   it('暴露四种排序且 id 与实现一致', () => {
     expect(SORT_MODES.map((option) => option.id)).toEqual(['popular', 'price-asc', 'price-desc', 'rating']);
+  });
+});
+
+describe('formatBasisLabel（面板提示 / 表头 tooltip 的口径文案）', () => {
+  it('满 7 天：两边都简化成「7 天前」，不挂日期', () => {
+    expect(formatBasisLabel({ windowDays: 7, usedDate: '2026-11-30', usedDays: 7, method: 'history' })).toEqual({
+      hint: ' · 涨跌对比 7 天前',
+      phrase: '涨跌对比 7 天前',
+      headerTitle: '对比 7 天前的最低报价',
+    });
+  });
+
+  it('不足 7 天：跟着实际天数走，并挂上基准日期（和行内 tooltip 对齐）', () => {
+    expect(formatBasisLabel({ windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' })).toEqual({
+      hint: ' · 涨跌对比 4 天前（基准 2026-12-03）',
+      phrase: '涨跌对比 4 天前（基准 2026-12-03）',
+      headerTitle: '对比 4 天前的最低报价（基准 2026-12-03）',
+    });
+  });
+
+  it('退化为上一轮快照：不谎称 7 天', () => {
+    expect(formatBasisLabel({ windowDays: 7, usedDate: null, usedDays: 0.5, method: 'previous-snapshot' })).toEqual({
+      hint: ' · 涨跌暂对比上一轮',
+      phrase: '涨跌暂对比上一轮',
+      headerTitle: '对比上一轮快照的最低报价（历史不足 7 天）',
+    });
+  });
+
+  it('changeBasis 缺失 / 老版本数据：两段都为空，绝不显示 7 天', () => {
+    [undefined, null, {}, { method: 'none' }, 'oops'].forEach((input) => {
+      expect(formatBasisLabel(input)).toEqual({ hint: '', phrase: '', headerTitle: '' });
+    });
+  });
+
+  it('usedDays 缺失但有基准日期 → 退回窗口天数；只有 usedDays 无日期 → 不挂日期', () => {
+    expect(
+      formatBasisLabel({ windowDays: 7, usedDate: '2026-11-30', usedDays: null, method: 'history' })
+    ).toEqual({ hint: ' · 涨跌对比 7 天前', phrase: '涨跌对比 7 天前', headerTitle: '对比 7 天前的最低报价' });
+    expect(
+      formatBasisLabel({ windowDays: 7, usedDate: null, usedDays: 3, method: 'history' })
+    ).toEqual({ hint: ' · 涨跌对比 3 天前', phrase: '涨跌对比 3 天前', headerTitle: '对比 3 天前的最低报价' });
+    // 非整数天数（脏数据）四舍五入，绝不渲染 3.5 天前
+    expect(
+      formatBasisLabel({ windowDays: 7, usedDate: '2026-12-04', usedDays: 3.5, method: 'history' }).hint
+    ).toBe(' · 涨跌对比 4 天前（基准 2026-12-04）');
+  });
+
+  it('phrase 是不带前导「 · 」的纯短语（nowrap 只锁短语，分隔符留给空格断点）', () => {
+    const inputs = [
+      { windowDays: 7, usedDate: '2026-11-30', usedDays: 7, method: 'history' },
+      { windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' },
+      { windowDays: 7, usedDate: null, usedDays: 0.5, method: 'previous-snapshot' },
+      { method: 'none' },
+    ];
+    inputs.forEach((input) => {
+      const { hint, phrase } = formatBasisLabel(input);
+      // 两者永远同源：hint = ' · ' + phrase，绝不各写一份文案（否则迟早改一处漏一处）
+      expect(hint).toBe(phrase ? ` · ${phrase}` : '');
+      // phrase 内部不许再带前导空格/分隔符 —— 否则 whitespace-nowrap 会把断点一起吞掉
+      expect(phrase).toBe(phrase.trim());
+      expect(phrase.startsWith('·')).toBe(false);
+    });
+    expect(formatBasisLabel({ windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' }).phrase).toBe(
+      '涨跌对比 4 天前（基准 2026-12-03）',
+    );
   });
 });
