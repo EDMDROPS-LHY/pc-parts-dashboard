@@ -199,13 +199,16 @@ describe('QA 回归：suspect 异常标记', () => {
 });
 
 describe('QA 回归：面板提示与表头口径', () => {
-  it("method:'history' → 提示行含「涨跌对比 7 天前」，th 有 title", () => {
+  // 口径已改为「跟着实际基准天数走」：fixture 是 usedDays: 4 + usedDate 2026-12-03，
+  // 所以提示行与 th 都必须是 4 天（原先写死 7 天会让同一张表出现两个天数）。
+  it("method:'history' → 提示行用实际基准天数（4 天）并挂基准日期，th 有对应 title", () => {
     render(h(ComponentsSection, { data: doc([item({ id: 'h1', name: '历史行' })]), status: 'ready' }));
     const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
-    expect(hint.textContent).toContain('涨跌对比 7 天前');
+    expect(hint.textContent).toContain('涨跌对比 4 天前（基准 2026-12-03）');
+    expect(hint.textContent).not.toContain('涨跌对比 7 天前');
     const th = within(table()).getByRole('columnheader', { name: '涨跌' });
     expect(th.textContent.trim()).toBe('涨跌');
-    expect(th.getAttribute('title')).toContain('7 天前');
+    expect(th.getAttribute('title')).toBe('对比 4 天前的最低报价（基准 2026-12-03）');
   });
 
   it("method:'previous-snapshot' → 提示行含「涨跌暂对比上一轮」，且不谎称 7 天", () => {
