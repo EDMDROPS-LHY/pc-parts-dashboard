@@ -96,6 +96,40 @@ export function isValidComponentsDoc(doc) {
 }
 
 /**
+ * 归一化单条商品的涨跌基准日期（`YYYY-MM-DD`），非法值降级为 null。
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function normalizeBasisDate(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+}
+
+/**
+ * 归一化文档级的涨跌基准说明。
+ *
+ * 这里与 scripts/lib/components-core.js 的 normalizeChangeBasis 各写一份：
+ * 前端 bundle 不能 import scripts/ 下的文件（Node 侧脚本混进产物会拖垮构建），
+ * 而这层只做「缺字段降级」，重复代价远小于错误的依赖方向。
+ *
+ * @param {unknown} raw
+ * @returns {{windowDays: number, usedDate: string|null, usedDays: number|null, method: 'history'|'previous-snapshot'|'none'}}
+ */
+export function normalizeChangeBasis(raw) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const method =
+    source.method === 'history' || source.method === 'previous-snapshot' ? source.method : 'none';
+  const usedDays = toNumber(source.usedDays);
+  return {
+    // 快照没写窗口（旧版数据 / 示例数据）时按 7 天展示，避免文案出现 undefined
+    windowDays: toNumber(source.windowDays) ?? 7,
+    usedDate: normalizeBasisDate(source.usedDate),
+    usedDays: usedDays === null ? (method === 'history' ? null : 0.5) : usedDays,
+    method,
+  };
+}
+
+/**
  * 归一化单个商品：字段缺失一律降级为 null / 空值，由展示层决定占位符。
  * @param {unknown} raw
  * @returns {object|null}
@@ -121,6 +155,13 @@ export function normalizeComponentItem(raw) {
     price: toNumber(raw.price),
     prevPrice: toNumber(raw.prevPrice),
     change: toNumber(raw.change),
+    // 基准日期与「距今天数」：前端 tooltip 要靠它们写出「4 天前 $127.27（2026-12-03）」。
+    // 退化为上一轮快照时 prevDate 是 null、changeBasisDays 是 0.5（约 12 小时）
+    prevDate: normalizeBasisDate(raw.prevDate),
+    changeBasisDays: toNumber(raw.changeBasisDays),
+    // 异常波动标记：只认真正的 true，其余（字符串 'false' / null / 缺字段）一律 false，
+    // 否则示例数据或老快照会莫名其妙多出一堆「基准价可能异常」
+    suspect: raw.suspect === true,
     rating: toNumber(raw.rating),
     ratingCount: toNumber(raw.ratingCount ?? raw.rating_count),
     brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : '其他',
@@ -183,16 +224,27 @@ export function normalizeComponentCategories(doc) {
  * @param {{brand?: string, query?: string}} [options]
  * @returns {object[]}
  */
+function normalizeSearchText(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase();
+}
+
+function compactSearchText(value) {
+  return value.replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 export function filterComponentRows(rows, options = {}) {
   const list = Array.isArray(rows) ? rows : [];
   const brand = typeof options.brand === 'string' && options.brand ? options.brand : 'all';
-  const keyword = typeof options.query === 'string' ? options.query.trim().toLowerCase() : '';
+  const tokens = normalizeSearchText(options.query).trim().split(/\s+/).map(compactSearchText).filter(Boolean);
+  const compactQuery = tokens.join('');
 
   return list.filter((row) => {
     if (brand !== 'all' && row.brand !== brand) return false;
-    if (!keyword) return true;
-    const haystack = `${row.name || ''} ${row.brand || ''} ${Object.values(row.specs || {}).join(' ')}`;
-    return haystack.toLowerCase().includes(keyword);
+    if (!compactQuery) return true;
+    const fields = [row.name, row.brand, ...Object.values(row.specs || {})].map(normalizeSearchText);
+    const compactFields = fields.map(compactSearchText);
+    return compactFields.some((field) => field.includes(compactQuery)) ||
+      tokens.every((token) => compactFields.some((field) => field.includes(token)));
   });
 }
 
@@ -249,6 +301,7 @@ export function sortComponentRows(rows, mode = DEFAULT_SORT) {
  * @param {{categoryKey?: string, brand?: string, query?: string, sort?: string}} [options]
  * @returns {{
  *   generatedAt: string, note: string, source: {name: string, url: string}, currency: string,
+ *   changeBasis: {windowDays: number, usedDate: string|null, usedDays: number|null, method: string},
  *   categories: object[], activeCategory: object|null, specLabels: string[],
  *   brands: string[], rows: object[], sort: string, brand: string, query: string,
  *   totalRows: number, quotedCount: number, hasItems: boolean, filteredEmpty: boolean,
@@ -290,6 +343,8 @@ export function buildComponentView(doc, options = {}) {
       via: typeof source.source?.via === 'string' ? source.source.via : '',
     },
     currency: typeof source.source?.currency === 'string' ? source.source.currency : COMPONENTS_CURRENCY,
+    // 涨跌口径跟着数据走：表头 tooltip 与面板提示都读这里，前端不猜窗口天数
+    changeBasis: normalizeChangeBasis(source.changeBasis),
     categories: categories.map((category) => ({
       key: category.key,
       name: category.name,
@@ -326,9 +381,10 @@ export function buildComponentView(doc, options = {}) {
 export async function loadComponents(options = {}) {
   const fetchImpl = options.fetchImpl;
   const cacheKey = 'components';
+  const allowSample = options.allowSample !== false;
   if (!options.force) {
     const cached = readMemory(cacheKey);
-    if (cached) return cached;
+    if (cached && (allowSample || !cached.isSample)) return cached;
   }
 
   const realUrl = resolveDataUrl(COMPONENTS_PATH);
@@ -343,6 +399,8 @@ export async function loadComponents(options = {}) {
   } catch (firstError) {
     error = firstError instanceof Error ? firstError.message : String(firstError);
   }
+
+  if (!allowSample) return { data: null, isSample: false, error, sourceUrl: realUrl };
 
   const sampleUrl = resolveDataUrl(SAMPLE_COMPONENTS_PATH);
   try {

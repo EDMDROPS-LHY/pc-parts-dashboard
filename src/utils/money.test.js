@@ -17,6 +17,7 @@ import {
   formatPercent,
   formatRelativeTime,
   formatUsd,
+  isFlatChange,
   toNumber,
 } from './money.js';
 
@@ -124,6 +125,49 @@ describe('涨跌幅与涨红跌绿', () => {
     expect(changeArrow(-0.02)).toBe('▼');
     expect(changeArrow(0)).toBe('—');
     expect(changeArrow(null)).toBe('—');
+  });
+
+  it('四舍五入后为 0 一律输出 0.0%，绝不出现 -0.0%', () => {
+    // 历史基线（7 天前）下大量商品的真实变化是 -0.03% 这种量级，
+    // 旧实现会把负零渲染成 "-0.0%"，看起来像「跌了」，又和灰色无箭头自相矛盾
+    expect(formatPercent(-0.0003)).toBe('0.0%');
+    expect(formatPercent(-0.0004)).toBe('0.0%');
+    expect(formatPercent(-0.00001)).toBe('0.0%');
+    expect(formatPercent(-0)).toBe('0.0%');
+    expect(formatPercent(0.0003)).toBe('0.0%');
+    expect(formatPercent(-0.0003, 2)).toBe('-0.03%'); // 2 位精度下这已经算「跌了」
+    expect(formatPercent(-0.00001, 2)).toBe('0.00%'); // 2 位精度下仍是负零 → 归一为 0.00%
+    // 真的跌了才带负号
+    expect(formatPercent(-0.004)).toBe('-0.4%');
+  });
+
+  it('isFlatChange 与 formatPercent 用同一套四舍五入（不会「显示 0.0% 却染色」）', () => {
+    expect(isFlatChange(-0.0003)).toBe(true);
+    expect(isFlatChange(0.0003)).toBe(true);
+    expect(isFlatChange(0)).toBe(true);
+    expect(isFlatChange(null)).toBe(true);
+    expect(isFlatChange(undefined)).toBe(true);
+    expect(isFlatChange(0.03)).toBe(false);
+    expect(isFlatChange(-0.03)).toBe(false);
+    // 边界：0.049% 显示 0.0% → 持平；0.05% 显示 0.1% → 涨
+    expect(formatPercent(0.00049)).toBe('0.0%');
+    expect(isFlatChange(0.00049)).toBe(true);
+    expect(isFlatChange(0.0005)).toBe(false);
+    // 两参数版本（显示 2 位时 0.049% 是 0.05%，不再持平）
+    expect(isFlatChange(0.00049, 2)).toBe(false);
+  });
+
+  it('方向判定与显示精度一致（-0.0005 显示 -0.1% 就必须判 down）', () => {
+    const cases = [-0.0005, -0.00051, 0.0005, -0.0004, 0.0004];
+    cases.forEach((value) => {
+      const text = formatPercent(value);
+      const tone = changeTone(value);
+      const positive = text.startsWith('+');
+      const negative = text.startsWith('-');
+      if (text === '0.0%') expect(tone).toBe('flat');
+      else expect(tone).toBe(positive ? 'up' : negative ? 'down' : 'flat');
+    });
+    expect(changeTone(-0.0005)).toBe('down');
   });
 });
 

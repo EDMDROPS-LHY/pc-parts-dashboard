@@ -225,14 +225,471 @@ export function buildPrevPriceIndex(doc) {
   return index;
 }
 
+/* ------------------------------------------------------------------------ *
+ * 历史价格基线（data/component-history.json）
+ *
+ * 为什么需要一份独立的历史文件：
+ * 涨跌原本对比「上一轮快照」，而两轮只隔 12 小时 —— PCPartPicker 的「美国零售最低价」
+ * 在 12 小时内绝大多数不动，于是 90% 以上的行算出的 change 恰好是 0，整列看起来就像坏了。
+ * 更糟的是 CI 排队重跑（concurrency: cancel-in-progress: false）时，第二轮读到的
+ * 「上一轮快照」其实是几分钟前刚提交的那一轮，基线直接等于当前价，整表全 0。
+ *
+ * 把每一轮的价格按「天」固化到一个独立的文件里，7 天前 vs 今天才有意义；
+ * 「一天一个槽位」顺带解决了同日多轮互相覆盖的问题 —— 同一天只保留最后一轮的价格，
+ * 几分钟内跑两轮不会产生两个只差 5 分钟的样本。
+ * ------------------------------------------------------------------------ */
+
+/** 历史库默认保留天数（30 天 × 1000 商品 ≈ 3 万个数字，紧凑写盘 < 1MB） */
+export const HISTORY_RETENTION_DAYS = 30;
+
+/** 涨跌对比的目标窗口（天） */
+export const CHANGE_BASIS_WINDOW_DAYS = 7;
+
+/** 退化为「上一轮快照」时假定的间隔：两轮 cron 相隔 12 小时 */
+export const PREVIOUS_SNAPSHOT_BASIS_DAYS = 0.5;
+
+/**
+ * 「基准价可能异常」的波动阈值（小数，0.5 = 50%）。
+ *
+ * 为什么是 50%：这是**美国零售最低价**，不是二手成交价也不是闪购价。
+ * 7 天里真实涨跌超过一半的情况极少见（真降价会伴随换代 / 清仓，通常也能在下一轮延续），
+ * 越线更可能是上游给了残次品价、变体价（不同容量 / 颜色）或组合价 ——
+ * 例如某个 27 寸 OLED 显示器一天里从 $906.99 跳到 $2699。
+ *
+ * 越过这条线**只打标记，不删数据、不改数值**：我们无法判断哪个价才是错的，
+ * 篡改数值或藏起该行等于替用户做了错误的决定；标记 + 写清基准日，
+ * 让用户自己看出「这条涨跌可能是脏数据」才是诚实的做法。
+ */
+export const SUSPECT_CHANGE_THRESHOLD = 0.5;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 把任意时间值归一成 UTC 日期 `YYYY-MM-DD`；非法值返回 null。
+ *
+ * 为什么统一用 UTC 而不是本地时区：CI 机器是 UTC、开发者可能在任何时区，
+ * 而历史槽位必须两边算出同一天，否则同一轮抓取会被写成两个不同的日期。
+ *
+ * @param {unknown} value ISO 串 / 'YYYY-MM-DD' / 毫秒数 / Date
+ * @returns {string|null}
+ */
+export function toUtcDay(value) {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+    if (!match) return null;
+    const day = `${match[1]}-${match[2]}-${match[3]}`;
+    const parsed = new Date(`${day}T00:00:00.000Z`);
+    if (Number.isNaN(parsed.getTime())) return null;
+    // 拒绝 2026-02-31 这类「看似合法、实际会被 Date 顺延到 3 月」的日期：
+    // 顺延后写进历史会凭空多出一个不存在的交易日
+    return parsed.toISOString().slice(0, 10) === day ? day : null;
+  }
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+/**
+ * 日期整体平移若干天（负数向前）。
+ * @param {unknown} day
+ * @param {number} offsetDays
+ * @returns {string|null}
+ */
+export function shiftUtcDay(day, offsetDays) {
+  const base = toUtcDay(day);
+  const offset = Number(offsetDays);
+  if (!base || !Number.isFinite(offset)) return null;
+  return new Date(Date.parse(`${base}T00:00:00.000Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * 两个日期相差多少天（to - from）。
+ * @param {unknown} from
+ * @param {unknown} to
+ * @returns {number|null}
+ */
+export function diffUtcDays(from, to) {
+  const start = toUtcDay(from);
+  const end = toUtcDay(to);
+  if (!start || !end) return null;
+  return Math.round(
+    (Date.parse(`${end}T00:00:00.000Z`) - Date.parse(`${start}T00:00:00.000Z`)) / DAY_MS
+  );
+}
+
+/**
+ * 历史库的行键：`分类key:商品id`。
+ *
+ * 为什么不用纯商品 id：不同分类的商品偶尔会撞 id（上游 id 是短哈希），
+ * 带上分类前缀后，孤立硬盘和整机里的一条内存不会互相污染价格曲线。
+ *
+ * @param {string} categoryKey
+ * @param {string} id
+ * @returns {string}
+ */
+export function historyKey(categoryKey, id) {
+  const category = typeof categoryKey === 'string' ? categoryKey.trim() : '';
+  const itemId = typeof id === 'string' ? id.trim() : '';
+  if (!itemId) return '';
+  return category ? `${category}:${itemId}` : itemId;
+}
+
+/**
+ * 拆回 `{ categoryKey, id }`（只在需要把行键还原成商品 id 时用）。
+ * @param {string} key
+ * @returns {{categoryKey: string, id: string}}
+ */
+export function splitHistoryKey(key) {
+  const text = typeof key === 'string' ? key.trim() : '';
+  const at = text.indexOf(':');
+  if (at <= 0) return { categoryKey: '', id: text };
+  return { categoryKey: text.slice(0, at), id: text.slice(at + 1) };
+}
+
+/**
+ * 归一化保留天数。
+ * @param {unknown} value
+ * @returns {number}
+ */
+function normalizeRetention(value) {
+  const days = Number(value);
+  if (!Number.isFinite(days) || days <= 0) return HISTORY_RETENTION_DAYS;
+  return Math.max(1, Math.floor(days));
+}
+
+/**
+ * 把任意输入（可能是 null / 损坏的 JSON / 手工编辑过的文件）整理成合法历史库。
+ *
+ * 三条自我修复规则：
+ * 1. 非法日期、重复日期直接丢弃（重复时保留先出现的列）；
+ * 2. `dates` 一律升序，`prices` 的列跟着一起重排 —— 只排序日期不动列，会让每天的价错位；
+ * 3. 每行长度强制等于 `dates.length`，缺列补 null。
+ *
+ * @param {unknown} raw
+ * @returns {{version: number, updatedAt: string|null, retentionDays: number, dates: string[], ids: string[], prices: Array<Array<number|null>>}}
+ */
+export function normalizeHistory(raw) {
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const retentionDays = normalizeRetention(source.retentionDays);
+  const rawDates = Array.isArray(source.dates) ? source.dates : [];
+  const rawIds = Array.isArray(source.ids) ? source.ids : [];
+  const rawPrices = Array.isArray(source.prices) ? source.prices : [];
+
+  const seen = new Set();
+  const columns = [];
+  rawDates.forEach((value, index) => {
+    const day = toUtcDay(value);
+    if (!day || seen.has(day)) return;
+    seen.add(day);
+    columns.push({ day, index });
+  });
+  columns.sort((left, right) => (left.day < right.day ? -1 : left.day > right.day ? 1 : 0));
+
+  let dates = columns.map((column) => column.day);
+  let ids = [];
+  let prices = [];
+
+  rawIds.forEach((value, index) => {
+    const key = typeof value === 'string' ? value.trim() : '';
+    if (!key) return;
+    const row = Array.isArray(rawPrices[index]) ? rawPrices[index] : [];
+    ids.push(key);
+    prices.push(columns.map((column) => toNumber(row[column.index])));
+  });
+
+  if (dates.length > retentionDays) {
+    const drop = dates.length - retentionDays;
+    dates = dates.slice(drop);
+    prices = prices.map((row) => row.slice(drop));
+  }
+
+  return {
+    version: 1,
+    updatedAt: typeof source.updatedAt === 'string' && source.updatedAt ? source.updatedAt : null,
+    retentionDays,
+    dates,
+    ids,
+    prices,
+  };
+}
+
+/**
+ * 把「本轮抓到的价格」写入历史库（不可变：返回新对象，便于单测直接对照）。
+ *
+ * @param {unknown} history 现有历史库（null / 损坏都当作空库）
+ * @param {unknown} date 该轮对应的 UTC 日期 `YYYY-MM-DD`
+ * @param {Map<string, number|null>} priceById 行键（`分类key:商品id`）→ 价格
+ * @param {number} [retentionDays]
+ * @returns {object} 新的历史库
+ */
+export function upsertHistorySample(history, date, priceById, retentionDays = HISTORY_RETENTION_DAYS) {
+  const base = normalizeHistory(history);
+  const limit = normalizeRetention(retentionDays);
+  const day = toUtcDay(date);
+  const source = priceById instanceof Map ? priceById : new Map();
+  if (!day) return { ...base, retentionDays: limit };
+
+  let dates = base.dates.slice();
+  let ids = base.ids.slice();
+  let prices = base.prices.map((row) => row.slice());
+
+  let column = dates.indexOf(day);
+  if (column === -1) {
+    // 正常情况是追加到末尾；但补跑历史日期（手动 --only 回填）也要保持升序，
+    // 所以按日期找到插入点，并给每行补一个空槽
+    let insertAt = dates.length;
+    for (let index = 0; index < dates.length; index += 1) {
+      if (dates[index] > day) {
+        insertAt = index;
+        break;
+      }
+    }
+    dates.splice(insertAt, 0, day);
+    prices.forEach((row) => row.splice(insertAt, 0, null));
+    column = insertAt;
+  }
+
+  const rowOf = new Map(ids.map((id, index) => [id, index]));
+  source.forEach((value, rawKey) => {
+    const key = typeof rawKey === 'string' ? rawKey.trim() : '';
+    if (!key) return;
+    const price = toNumber(value);
+    // null / 非法价不写入：宁可留空槽，也不能把「今天没报价」写成「今天 0 元」，
+    // 否则 7 天后算涨跌会得到除以 0 的 Infinity
+    if (price === null) return;
+    let rowIndex = rowOf.get(key);
+    if (rowIndex === undefined) {
+      rowIndex = prices.length;
+      rowOf.set(key, rowIndex);
+      ids.push(key);
+      prices.push(new Array(dates.length).fill(null));
+    }
+    prices[rowIndex][column] = price;
+  });
+
+  if (dates.length > limit) {
+    const drop = dates.length - limit;
+    dates = dates.slice(drop);
+    prices = prices.map((row) => row.slice(drop));
+  }
+
+  // 整行都已经没有价格（商品下架很久、样本又被裁掉了）时删掉这一行：
+  // 否则 30 天窗口里不断换新的商品会让 ids 只增不减，历史库一年后膨胀到没法看。
+  // 删行不影响结果 —— 取不到历史价时本来就退回上一轮快照。
+  const keptIds = [];
+  const keptPrices = [];
+  ids.forEach((id, index) => {
+    const row = prices[index];
+    if (!row.some((value) => value !== null)) return;
+    keptIds.push(id);
+    keptPrices.push(row);
+  });
+  ids = keptIds;
+  prices = keptPrices;
+
+  return { version: 1, updatedAt: base.updatedAt, retentionDays: limit, dates, ids, prices };
+}
+
+/**
+ * 选涨跌基准日（纯函数，规则见下）。
+ *
+ * 选择顺序（越靠前越优先）：
+ * 1. 候选 = 所有「至少 1 天前」的样本（今天刚写的样本不能当基准，否则 change 恒为 0）；
+ * 2. 恰好在 `today - windowDays` 那一天 → 直接用；
+ * 3. 否则取与目标「天差绝对值」最小的那天，平局取更早的一天（宁可多算一天，不臆造空档）；
+ * 4. 候选为空（历史只有今天 / 空库）→ 退化为「上一轮快照」（days = 0.5）；
+ * 5. 上一轮也拿不到 → 由调用方给出 `prevPrice: null, change: null`。
+ *
+ * @param {unknown} history
+ * @param {unknown} today UTC 日期
+ * @param {{windowDays?: number}} [options]
+ * @returns {{date: string|null, days: number, method: 'history'|'previous-snapshot'}}
+ */
+export function selectBasisDate(history, today, options = {}) {
+  const doc = normalizeHistory(history);
+  const todayDay = toUtcDay(today);
+  const requested = Number(options?.windowDays);
+  const windowDays = Number.isFinite(requested) && requested > 0 ? Math.max(1, Math.floor(requested)) : CHANGE_BASIS_WINDOW_DAYS;
+
+  if (!todayDay) return { date: null, days: PREVIOUS_SNAPSHOT_BASIS_DAYS, method: 'previous-snapshot' };
+
+  // diffUtcDays(sample, today) 才是「距今几天」（to - from），反过来会得到负数，
+  // 结果是「所有样本都被当成未来」→ 候选为空 → 永远退化成上一轮快照
+  const candidates = doc.dates.filter((day) => {
+    const gap = diffUtcDays(day, todayDay);
+    return gap !== null && gap >= 1;
+  });
+  if (candidates.length === 0) {
+    return { date: null, days: PREVIOUS_SNAPSHOT_BASIS_DAYS, method: 'previous-snapshot' };
+  }
+
+  const target = shiftUtcDay(todayDay, -windowDays);
+  if (target && candidates.includes(target)) return { date: target, days: windowDays, method: 'history' };
+
+  let best = candidates[0];
+  let bestGap = Math.abs(diffUtcDays(target, best) ?? Number.POSITIVE_INFINITY);
+  for (const candidate of candidates.slice(1)) {
+    const gap = Math.abs(diffUtcDays(target, candidate) ?? Number.POSITIVE_INFINITY);
+    // 平局取更早的一天（diff > 0 表示 candidate 比 best 更早）
+    const earlier = (diffUtcDays(candidate, best) ?? 0) > 0;
+    if (gap < bestGap || (gap === bestGap && earlier)) {
+      best = candidate;
+      bestGap = gap;
+    }
+  }
+  return { date: best, days: diffUtcDays(best, todayDay) ?? PREVIOUS_SNAPSHOT_BASIS_DAYS, method: 'history' };
+}
+
+/**
+ * 把「待算涨跌的商品」整理成 `{ key, id }` 列表。
+ * 支持三种写法：`'cpu:g94BD3'`、`'g94BD3'`、`{ categoryKey, id }` / `{ key }`。
+ * @param {unknown} ids
+ * @returns {Array<{key: string, id: string}>}
+ */
+function normalizeBaselineIds(ids) {
+  const list = Array.isArray(ids) ? ids : [];
+  const result = [];
+  const seen = new Set();
+  list.forEach((entry) => {
+    let key = '';
+    let id = '';
+    if (typeof entry === 'string') {
+      const text = entry.trim();
+      if (!text) return;
+      const parts = splitHistoryKey(text);
+      id = parts.id;
+      key = parts.categoryKey ? text : id;
+    } else if (entry && typeof entry === 'object') {
+      id = typeof entry.id === 'string' ? entry.id.trim() : '';
+      if (!id) return;
+      const categoryKey = typeof entry.categoryKey === 'string' && entry.categoryKey.trim()
+        ? entry.categoryKey.trim()
+        : typeof entry.category === 'string' ? entry.category.trim() : '';
+      key = typeof entry.key === 'string' && entry.key.trim() ? entry.key.trim() : historyKey(categoryKey, id);
+    }
+    if (!id || !key || seen.has(key)) return;
+    seen.add(key);
+    result.push({ key, id });
+  });
+  return result;
+}
+
+/**
+ * 为一批商品取历史基准价。
+ *
+ * 逐商品的取值顺序：
+ * 1. `basisDate` 当天该商品的价格；
+ * 2. 当天缺价 → 向**更早**的日期找该商品最近的有价样本（仍然至少 1 天前）——
+ *    这样「今天才上榜、昨天没报价」的商品不会凭空算出涨跌；
+ * 3. 历史里都没有 → 退回上一轮快照价（`date: null`，`days: 0.5`）；
+ * 4. 上一轮也没有 → `price: null`，前端显示 `—`。
+ *
+ * @param {unknown} history
+ * @param {Array<string|{key?: string, categoryKey?: string, id?: string}>} ids
+ * @param {unknown} basisDate `selectBasisDate` 给出的基准日；null 表示历史不足
+ * @param {Map<string, number>} [prevIndex] 上一轮快照的 id → 价格
+ * @param {{today?: unknown}} [options] 传 today 才能算出每条的 `days`
+ * @returns {Map<string, {price: number|null, date: string|null, days: number|null}>}
+ */
+export function buildHistoryBaseline(history, ids, basisDate, prevIndex = new Map(), options = {}) {
+  const doc = normalizeHistory(history);
+  const prev = prevIndex instanceof Map ? prevIndex : new Map();
+  const todayDay = toUtcDay(options?.today);
+  let basis = toUtcDay(basisDate);
+  // 兜底：基准日必须是「至少 1 天前」。调用方（selectBasisDate）本该保证这一点，
+  // 但一旦有人直接传了今天，整列 change 会立刻全是 0 —— 这正是我们要修的病，
+  // 所以这里宁可退化为上一轮快照，也不接受「今天 vs 今天」。
+  if (basis && todayDay) {
+    const gap = diffUtcDays(basis, todayDay);
+    if (gap === null || gap < 1) basis = null;
+  }
+  const dateColumn = new Map(doc.dates.map((day, index) => [day, index]));
+  const idRow = new Map(doc.ids.map((id, index) => [id, index]));
+
+  const result = new Map();
+  normalizeBaselineIds(ids).forEach(({ key, id }) => {
+    let price = null;
+    let sampleDate = null;
+
+    if (basis && dateColumn.has(basis)) {
+      const column = dateColumn.get(basis);
+      const rowIndex = idRow.get(key);
+      if (rowIndex !== undefined) {
+        const value = doc.prices[rowIndex]?.[column];
+        if (value !== null && value !== undefined) {
+          price = value;
+          sampleDate = basis;
+        } else {
+          // 当天缺价：向更早的日期找该商品最近的有价样本
+          for (let earlier = column - 1; earlier >= 0; earlier -= 1) {
+            const earlierDate = doc.dates[earlier];
+            const gap = todayDay ? diffUtcDays(earlierDate, todayDay) : null;
+            // 向前找也必须「至少 1 天前」：今天的样本当基准就是 change = 0 的老问题
+            if (gap !== null && gap < 1) continue;
+            const candidate = doc.prices[rowIndex]?.[earlier];
+            if (candidate !== null && candidate !== undefined) {
+              price = candidate;
+              sampleDate = earlierDate;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    if (price !== null && sampleDate) {
+      result.set(id, {
+        price,
+        date: sampleDate,
+        days: todayDay ? diffUtcDays(sampleDate, todayDay) : null,
+      });
+      return;
+    }
+
+    const prevPrice = toNumber(prev.get(id));
+    if (prevPrice !== null) {
+      result.set(id, { price: prevPrice, date: null, days: PREVIOUS_SNAPSHOT_BASIS_DAYS });
+      return;
+    }
+
+    result.set(id, { price: null, date: null, days: null });
+  });
+
+  return result;
+}
+
+/**
+ * 把「基准」的两种形态（纯价格数字 / `{price, date, days}`）统一成同一种。
+ * 保留纯数字形态是为了兼容 `buildPrevPriceIndex` 的调用方。
+ *
+ * @param {unknown} value
+ * @param {number|null} [fallbackDays]
+ * @returns {{price: number|null, date: string|null, days: number|null}}
+ */
+function resolveBasisEntry(value, fallbackDays = null) {
+  if (value && typeof value === 'object') {
+    return {
+      price: toNumber(value.price),
+      date: toUtcDay(value.date),
+      days: toNumber(value.days) ?? toNumber(fallbackDays),
+    };
+  }
+  const price = toNumber(value);
+  if (price === null) return { price: null, date: null, days: null };
+  const days = toNumber(fallbackDays);
+  return { price, date: null, days: days === null ? PREVIOUS_SNAPSHOT_BASIS_DAYS : days };
+}
+
 /**
  * 归一化单个商品（上游 products[] 的一项）。
  * @param {unknown} raw
  * @param {Array<{label: string, keys: string[]}>} [specFields]
- * @param {Map<string, number>} [prevIndex]
+ * @param {Map<string, number|{price: number|null, date?: string|null, days?: number|null}>} [prevIndex]
+ *   值可以是纯价格（上一轮快照），也可以是 `{price, date, days}`（历史基线）
+ * @param {{basisDays?: number|null}} [options]
  * @returns {object|null} 没有 id 的条目返回 null（无法去重、也无法做涨跌基准）
  */
-export function normalizeProduct(raw, specFields = [], prevIndex = new Map()) {
+export function normalizeProduct(raw, specFields = [], prevIndex = new Map(), options = {}) {
   if (!raw || typeof raw !== 'object') return null;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
   if (!id) return null;
@@ -240,7 +697,8 @@ export function normalizeProduct(raw, specFields = [], prevIndex = new Map()) {
   const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : id;
   const price = toNumber(raw.price);
   const prevMap = prevIndex instanceof Map ? prevIndex : new Map();
-  const { prevPrice, change } = computeChange(price, prevMap.get(id));
+  const basis = resolveBasisEntry(prevMap.get(id), options?.basisDays);
+  const { prevPrice, change } = computeChange(price, basis.price);
 
   return {
     id,
@@ -250,6 +708,13 @@ export function normalizeProduct(raw, specFields = [], prevIndex = new Map()) {
     price,
     prevPrice,
     change,
+    // prevDate / changeBasisDays 让前端能写出「4 天前 $127.27（2026-12-03）」，
+    // 而不是含糊的「上次」—— 用户看到 0.0% 时必须能自己判断基准有多远
+    prevDate: basis.date,
+    changeBasisDays: basis.days,
+    // 单次波动过大时只标记，不修改 price / prevPrice / change，也不影响排序：
+    // change 为 null（没基准 / 本次无报价）时必须是 false，绝不能让 null 混成「异常」
+    suspect: change !== null && Math.abs(change) >= SUSPECT_CHANGE_THRESHOLD,
     rating: toNumber(raw.rating),
     ratingCount: toNumber(raw.rating_count ?? raw.ratingCount),
     brand: typeof raw.brand === 'string' && raw.brand.trim() ? raw.brand.trim() : inferBrand(name),
@@ -286,18 +751,29 @@ export function sortComponentItems(items) {
  *   category: object,
  *   payload: object|null,
  *   prevIndex?: Map<string, number>,
+ *   basisById?: Map<string, {price: number|null, date: string|null, days: number|null}>|null,
+ *   basisDays?: number|null,
  *   fetchedAt?: string,
  * }} options
+ *   `basisById` 优先于 `prevIndex`：前者是历史基线（带日期），后者是上一轮快照（只有价格）。
  * @returns {object|null}
  */
 export function buildCategoryBlock(options) {
-  const { category, payload, prevIndex = new Map(), fetchedAt = new Date().toISOString() } = options || {};
+  const {
+    category,
+    payload,
+    prevIndex = new Map(),
+    basisById = null,
+    basisDays = null,
+    fetchedAt = new Date().toISOString(),
+  } = options || {};
   if (!category || typeof category.key !== 'string') return null;
 
+  const basisSource = basisById instanceof Map ? basisById : prevIndex;
   const products = payload && Array.isArray(payload.products) ? payload.products : [];
   const byId = new Map();
   for (const raw of products) {
-    const item = normalizeProduct(raw, category.specFields, prevIndex);
+    const item = normalizeProduct(raw, category.specFields, basisSource, { basisDays });
     if (item && !byId.has(item.id)) byId.set(item.id, item);
   }
   const items = sortComponentItems([...byId.values()]);
@@ -361,9 +837,114 @@ export async function collectProductPages(loadPage, pageLimit = 1) {
 }
 
 /**
+ * 归一化文档级的涨跌基准说明。
+ *
+ * 为什么要写进快照而不是让前端自己猜：前端既没有历史文件也不该知道抓取细节，
+ * 「这一列涨跌到底跟哪天比」必须跟着数据一起走，否则用户只能靠猜。
+ *
+ * @param {unknown} value
+ * @returns {{windowDays: number, usedDate: string|null, usedDays: number|null, method: 'history'|'previous-snapshot'|'none'}}
+ */
+export function normalizeChangeBasis(value) {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const method =
+    raw.method === 'history' || raw.method === 'previous-snapshot' ? raw.method : 'none';
+  const usedDays = toNumber(raw.usedDays);
+  return {
+    windowDays: toNumber(raw.windowDays) ?? CHANGE_BASIS_WINDOW_DAYS,
+    usedDate: toUtcDay(raw.usedDate),
+    usedDays: usedDays === null ? (method === 'history' ? null : PREVIOUS_SNAPSHOT_BASIS_DAYS) : usedDays,
+    method,
+  };
+}
+
+/**
+ * 重算「沿用上一次快照」的分类块里每一行的涨跌。
+ *
+ * 为什么必须重算：某个分类本轮抓取失败时，主流程会把上一次的 block 原样塞进结果，
+ * 而 block 里每行的 `change / prevPrice / prevDate / changeBasisDays / suspect` 都是**上一轮的旧值**。
+ * 一旦这个分类连续失败几天，那个 Tab 就会整列回到修复前的 `0.0%` 和过期日期 ——
+ * 用户会以为「涨跌全 0」的毛病又回来了。
+ *
+ * 三条硬规则：
+ * 1. 基准相对**这个 block 自己的快照日期**（`fetchedAt`）选取，而不是今天 ——
+ *    这些价格本来就是旧的，拿今天的基准去比等于撒谎（也会把「几天没更新」伪装成「没涨没跌」）；
+ * 2. 绝不允许把「当前这一轮的价格索引」当 prevIndex 传进来：那是用今天的价去比旧价，方向反了。
+ *    所以本函数只接受历史库，内部固定用空 Map 作为兜底；
+ * 3. 拿不到基准时 `prevPrice / change / prevDate / changeBasisDays` 一律 null、`suspect` 为 false。
+ *    宁可让前端显示 `—`，也不能显示一个假的 `0.0%`。
+ *
+ * @param {object} block 上一次快照里的分类块（结构同 buildCategoryBlock 的产物）
+ * @param {{history?: unknown}} [options]
+ * @returns {object|null} 新的 block（不修改入参）
+ */
+export function rebuildCarriedOver(block, options = {}) {
+  if (!block || typeof block !== 'object') return null;
+  const items = Array.isArray(block.items) ? block.items : [];
+  const history = options.history;
+  const blockDay = toUtcDay(block.fetchedAt);
+
+  // 没有 fetchedAt（老快照 / 手工数据）就彻底不给基准：连「哪天」都不知道，算出来的涨跌没有意义
+  const basis = blockDay ? selectBasisDate(history, blockDay, { windowDays: CHANGE_BASIS_WINDOW_DAYS }) : null;
+  const baseline = blockDay && basis
+    ? buildHistoryBaseline(
+        history,
+        items.map((item) => ({ categoryKey: block.key, id: item?.id })),
+        basis.date,
+        new Map(),
+        { today: blockDay }
+      )
+    : new Map();
+
+  return {
+    ...block,
+    items: items.map((item) => {
+      const entry = baseline.get(item?.id);
+      const prevPrice = entry ? toNumber(entry.price) : null;
+      const { change } = computeChange(item?.price, prevPrice);
+      return {
+        ...item,
+        prevPrice: change === null ? null : prevPrice,
+        change,
+        prevDate: change === null ? null : entry?.date ?? null,
+        changeBasisDays: change === null ? null : entry?.days ?? null,
+        suspect: change !== null && Math.abs(change) >= SUSPECT_CHANGE_THRESHOLD,
+      };
+    }),
+  };
+}
+
+/**
+ * 为「本轮没有刷新」的分类准备要沿用的 block：重算涨跌 + 打上 `carriedOver` 标记。
+ *
+ * 两类调用方都走这里，避免其中一处忘了重算：
+ * 1. 抓取失败的分类（沿用上一次的 block）；
+ * 2. `--only=cpu,case` 这类手动局刷时**没被请求**的分类 —— 它们同样没刷新，
+ *    原样推旧 block 的话，那些 Tab 会一直保留修复前的 `0.0%` 和 `prevDate: undefined`。
+ *
+ * `carriedOver: true` 对两种情形都是准确的语义（这份数据本轮确实没刷新），
+ * 前端 tooltip 会如实写「本轮该分类未更新…」，而不是把没基准的行说成「首次快照」。
+ *
+ * @param {object} previous 上一次快照里的分类块
+ * @param {{history?: unknown}} [options]
+ * @returns {object|null} 新的 block（带 carriedOver: true）；入参非法时返回 null，由调用方兜底
+ */
+export function carryOverBlock(previous, options = {}) {
+  const rebuilt = rebuildCarriedOver(previous, options);
+  if (!rebuilt) return null;
+  return { ...rebuilt, carriedOver: true };
+}
+
+/**
  * 组装整份 components.json。
  * @param {object[]} blocks buildCategoryBlock 的结果数组（已过滤 null）
- * @param {{now?: string|number|Date, requests?: number, creditsUsed?: number, failed?: string[]}} [options]
+ * @param {{
+ *   now?: string|number|Date,
+ *   requests?: number,
+ *   creditsUsed?: number,
+ *   failed?: string[],
+ *   changeBasis?: {windowDays?: number, usedDate?: string|null, usedDays?: number|null, method?: string},
+ * }} [options]
  * @returns {object}
  */
 export function buildComponentsDoc(blocks, options = {}) {
@@ -376,6 +957,8 @@ export function buildComponentsDoc(blocks, options = {}) {
     generatedAt,
     source: { ...COMPONENTS_SOURCE },
     note: COMPONENTS_NOTE,
+    // 口径必须跟着数据走：这一列涨跌是「对比 7 天前」还是「对比上一轮」，由这里说了算
+    changeBasis: normalizeChangeBasis(options.changeBasis),
     usage: {
       requests: toNumber(options.requests) ?? categories.length,
       creditsUsed: toNumber(options.creditsUsed) ?? categories.length,

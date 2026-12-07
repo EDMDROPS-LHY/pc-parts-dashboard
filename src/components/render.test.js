@@ -11,7 +11,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import App from '../App.jsx';
+import { clearPriceCache } from '../api/prices.js';
+import { clearComponentsCache } from '../api/components.js';
 import ComponentsSection from './ComponentsSection.jsx';
 import DetailPanel from './DetailPanel.jsx';
 import ErrorBar from './ErrorBar.jsx';
@@ -260,7 +263,8 @@ describe('SSR 冒烟：Header / Footer / 提示条', () => {
     expect(html).toContain('Conlor的电脑装机行情');
     expect(html).toContain('显卡 / 内存');
     expect(html).toContain('2025-01-10 14:00');
-    expect(html).toContain('刷新');
+    expect(html).toContain('重新加载行情');
+    expect(html).toContain('不触发数据抓取');
   });
 
   it('Header 在无更新时间与示例数据时分别给出占位与标记', () => {
@@ -270,7 +274,7 @@ describe('SSR 冒烟：Header / Footer / 提示条', () => {
     expect(html).toContain('—');
     expect(html).toContain('示例数据');
     expect(html).toContain('部分报价延迟');
-    expect(html).toContain('刷新中');
+    expect(html).toContain('加载中…');
   });
 
   it('SampleBanner 仅在示例数据时出现，并说明「不是真实行情」', () => {
@@ -553,7 +557,100 @@ describe('视图模型与组件口径一致', () => {
   });
 });
 
+describe('同型号三市场比价', () => {
+  it('并排显示原币、样本、时间和滞后标记，缺价市场不借用其他报价', () => {
+    const model = { ...RAW_ITEMS[0], quotes: RAW_ITEMS[0].quotes.map((quote) => (
+      quote.market === 'ebay' ? { ...quote, stale: true } : quote
+    )) };
+    const row = buildView({ ...DOC, items: [model] }, 'xianyu').devices[0];
+    const { rerender } = render(h(DetailPanel, { row, marketLabel: '闲鱼' }));
+    const comparison = screen.getByRole('region', { name: '同型号三市场比价' });
+    const xianyu = within(comparison).getByRole('region', { name: '闲鱼报价' });
+    const ebay = within(comparison).getByRole('region', { name: 'eBay报价' });
+    const japan = within(comparison).getByRole('region', { name: '日亚报价' });
+    expect(within(xianyu).getByText('¥3,999')).toBeTruthy();
+    expect(within(xianyu).getByText('当前市场')).toBeTruthy();
+    expect(within(ebay).getByText('$600.00')).toBeTruthy();
+    expect(within(ebay).getByText('42')).toBeTruthy();
+    expect(within(ebay).getByText('2025-01-10 13:00')).toBeTruthy();
+    expect(within(ebay).getByText('报价滞后')).toBeTruthy();
+    expect(within(japan).getByText('JPY')).toBeTruthy();
+    expect(within(japan).getByText('暂无报价')).toBeTruthy();
+    rerender(h(DetailPanel, { row: buildView({ ...DOC, items: [model] }, 'amazon_jp').devices[0], marketLabel: '日亚' }));
+    expect(within(japan).getByText('当前市场')).toBeTruthy();
+    expect(within(xianyu).getByText('¥3,999')).toBeTruthy();
+  });
+});
+
+describe('整站行情加载', () => {
+  it('报价不等待历史，配件按需加载，全站刷新失败时保留两路旧数据', async () => {
+    let intersect;
+    let releaseHistory;
+    let refreshMode = false;
+    const fail = () => ({ ok: false, status: 503 });
+    const json = (value) => ({ ok: true, text: async () => JSON.stringify(value) });
+    const fetchMock = vi.fn(async (url) => {
+      if (url.endsWith('/prices.json')) return refreshMode ? fail() : json(DOC);
+      if (url.endsWith('/components.json')) return refreshMode ? fail() : json(COMPONENTS_DOC);
+      if (url.endsWith('/history.json')) return new Promise((resolve) => { releaseHistory = () => resolve(json(HISTORY)); });
+      return fail();
+    });
+    clearPriceCache();
+    clearComponentsCache();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback) { intersect = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      const { unmount } = render(h(App));
+      try {
+        expect(await screen.findByRole('heading', { name: '型号价格表' })).toBeTruthy();
+        const memoryName = 'DDR5 6000 32GB 套条';
+        fireEvent.click(screen.getByRole('button', { name: `比价：${memoryName}` }));
+        expect(screen.getByRole('heading', { name: memoryName })).toBeTruthy();
+        expect(document.activeElement.id).toBe('part-detail');
+        const comparison = screen.getByRole('region', { name: '同型号三市场比价' });
+        expect(within(within(comparison).getByRole('region', { name: '日亚报价' })).getByText('¥16,800')).toBeTruthy();
+        expect(screen.getByText('正在加载历史趋势…')).toBeTruthy();
+        expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/components.json'))).toBe(false);
+        await act(async () => releaseHistory());
+        act(() => intersect([{ isIntersecting: true }]));
+        expect(await screen.findByRole('heading', { name: '全品类配件行情' })).toBeTruthy();
+        const button = screen.getByRole('button', { name: '重新加载行情' });
+        await waitFor(() => expect(button.disabled).toBe(false));
+        refreshMode = true;
+        fireEvent.click(button);
+        expect(await screen.findByText(/显卡／内存行情重新加载失败/)).toBeTruthy();
+        expect(await screen.findByText(/配件行情重新加载失败/)).toBeTruthy();
+        expect(screen.getByText('GeForce RTX 5070', { selector: 'td span[title]' })).toBeTruthy();
+        expect(screen.getAllByText('AMD Ryzen 7 9800X3D').length).toBeGreaterThan(0);
+        expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/prices.json'))).toHaveLength(2);
+        expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/components.json'))).toHaveLength(2);
+        expect(fetchMock.mock.calls.some(([url]) => url.includes('/sample-'))).toBe(false);
+      } finally {
+        unmount();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      clearPriceCache();
+      clearComponentsCache();
+    }
+  });
+});
+
 describe('SSR 冒烟：全品类配件行情（第二数据源 · USD）', () => {
+  it('展示本站覆盖量，按实际匹配更新计数，并在无结果时保留来源目录入口', () => {
+    const data = { ...COMPONENTS_DOC, categories: COMPONENTS_DOC.categories.map((category) => ({ ...category, total: 1431 })) };
+    render(h(ComponentsSection, { data }));
+    expect(screen.getByText(/搜索仅限当前分类的本站已收录型号/).textContent).toContain('来源目录 1,431 款');
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索配件型号或规格' }), { target: { value: 'unlisted-model' } });
+    expect(screen.getByText(/当前匹配 0 款/)).toBeTruthy();
+    expect(screen.getByText(/已收录配件中没有匹配结果/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /查看来源目录/ }).getAttribute('href')).toBe('https://pcpartpicker.com/products/cpu/');
+  });
+
   it('渲染标题、口径标注、分组 Tab 与表格行', () => {
     const html = renderToStaticMarkup(h(ComponentsSection, { data: COMPONENTS_DOC, status: 'ready' }));
     expect(html).toContain('全品类配件行情');
@@ -652,7 +749,7 @@ describe('交互：全品类配件的分类 / 搜索 / 品牌 / 排序', () => {
     expect(within(table()).queryByText('AMD Ryzen 7 9800X3D')).toBeNull();
 
     fireEvent.change(input, { target: { value: 'zzz' } });
-    expect(screen.getByText(/没有匹配的配件/)).toBeTruthy();
+    expect(screen.getByText(/已收录配件中没有匹配结果/)).toBeTruthy();
   });
 
   it('搜索能命中规格值（如 120 W）', () => {
@@ -712,5 +809,326 @@ describe('交互：全品类配件的分类 / 搜索 / 品牌 / 排序', () => {
     fireEvent.click(screen.getByRole('tab', { name: /显示器/ }));
     expect(screen.getByRole('button', { name: '评分' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(table()).getByText('LG 27GP850-B')).toBeTruthy();
+  });
+});
+
+describe('涨跌列：历史基线口径的展示', () => {
+  /**
+   * 带 7 天基准的历史快照（真实形状）：
+   * - 涨 2.96%（有箭头、红色）
+   * - 持平 0.01%（四舍五入后 0.0%，必须灰、无箭头）
+   * - 退化为上一轮快照（prevDate 为 null、changeBasisDays 为 0.5）
+   */
+  const BASIS_DOC = {
+    ...COMPONENTS_DOC,
+    generatedAt: '2026-12-07T06:08:19.789Z',
+    changeBasis: { windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' },
+    categories: [
+      {
+        key: 'cpu',
+        name: 'CPU',
+        group: 'core',
+        sortHint: 'popular',
+        specLabels: ['核心数'],
+        total: 1441,
+        count: 4,
+        fetchedAt: '2026-12-07T06:08:19.789Z',
+        items: [
+          {
+            id: 'cpu-9600x',
+            name: 'AMD Ryzen 5 9600X',
+            url: '',
+            price: 174,
+            prevPrice: 169,
+            change: 0.0296,
+            prevDate: '2026-12-03',
+            changeBasisDays: 4,
+            rating: 4.8,
+            ratingCount: 300,
+            brand: 'AMD',
+            specs: { 核心数: '6' },
+          },
+          {
+            id: 'cpu-265k',
+            name: 'Intel Core Ultra 7 265K',
+            url: '',
+            price: 169.98,
+            prevPrice: 169.97,
+            change: 0.0001,
+            prevDate: '2026-12-03',
+            changeBasisDays: 4,
+            rating: 4.6,
+            ratingCount: 120,
+            brand: 'Intel',
+            specs: { 核心数: '20' },
+          },
+          {
+            id: 'cpu-9800x3d',
+            name: 'AMD Ryzen 7 9800X3D',
+            url: '',
+            price: 444,
+            prevPrice: 450,
+            change: -0.0133,
+            prevDate: null,
+            changeBasisDays: 0.5,
+            rating: 4.9,
+            ratingCount: 512,
+            brand: 'AMD',
+            specs: { 核心数: '8' },
+          },
+        ],
+      },
+    ],
+  };
+
+  const table = () => screen.getByRole('table');
+  const rowOf = (name) => within(table()).getByText(name).closest('tr');
+
+  it('表头「涨跌」带 7 天口径的 title，但文本仍是「涨跌」（窄屏不挤爆）', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    const header = within(table()).getByRole('columnheader', { name: '涨跌' });
+    expect(header.textContent.trim()).toBe('涨跌');
+    expect(header.getAttribute('title')).toBe('对比 7 天前的最低报价');
+  });
+
+  it('面板提示行写明「涨跌对比 7 天前」，不让人猜基准', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    // 芯片标签也是「美国零售价 · USD」，所以要限定到 panel-hint 那一行
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
+    expect(hint.className).toContain('panel-hint');
+    expect(hint.textContent).toContain('涨跌对比 7 天前');
+  });
+
+  it('单行 tooltip 写「4 天前 $169.00（2026-12-03）」，不再是含糊的「上次」', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    const cell = within(rowOf('AMD Ryzen 5 9600X')).getByText(/\+3\.0%/);
+    expect(cell.getAttribute('title')).toBe('4 天前 $169.00（2026-12-03）');
+    expect(cell.textContent).toContain('▲');
+  });
+
+  it('退化为上一轮快照的行写「上一轮 $450.00」，不编造日期', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    const cell = within(rowOf('AMD Ryzen 7 9800X3D')).getByText(/-1\.3%/);
+    expect(cell.getAttribute('title')).toBe('上一轮 $450.00');
+    expect(cell.textContent).toContain('▼');
+  });
+
+  it('四舍五入后为 0 的行显示 0.0%、灰色、不画箭头（不出现 -0.0%）', () => {
+    render(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    const row = rowOf('Intel Core Ultra 7 265K');
+    const cell = within(row).getByText('0.0%');
+    expect(cell.className).toContain('text-slate-400');
+    expect(cell.textContent.trim()).toBe('0.0%');
+    expect(row.textContent).not.toContain('▼');
+    expect(row.textContent).not.toContain('▲');
+    expect(renderToStaticMarkup(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }))).not.toContain('-0.0%');
+  });
+
+  it('历史不足时提示写「涨跌暂对比上一轮」，表头不谎称 7 天', () => {
+    const fallbackDoc = {
+      ...BASIS_DOC,
+      changeBasis: { windowDays: 7, usedDate: null, usedDays: 0.5, method: 'previous-snapshot' },
+    };
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: fallbackDoc, status: 'ready' }));
+    expect(html).toContain('涨跌暂对比上一轮');
+    expect(html).not.toContain('涨跌对比 7 天前');
+    expect(html).not.toContain('对比 7 天前的最低报价');
+  });
+
+  it('手机卡片使用同一套涨跌逻辑（不会一个 0.0% 一个 -0.0%）', () => {
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: BASIS_DOC, status: 'ready' }));
+    // 桌面表格 + 手机卡片各一份，同一个数值必须得到同样的文案
+    expect(html.match(/0\.0%/g)).toHaveLength(2);
+    expect(html.match(/4 天前 \$169\.00（2026-12-03）/g)).toHaveLength(2);
+  });
+});
+
+describe('异常波动标记：⚠ + 琥珀色 + 写清基准', () => {
+  /**
+   * 一条 +197.6%（基准看着像残次价） + 一条正常 -1.3%。
+   * 数值原样展示，只靠标记提示「这个基准可能有问题」。
+   */
+  const SUSPECT_DOC = {
+    ...COMPONENTS_DOC,
+    changeBasis: { windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' },
+    categories: [
+      {
+        key: 'monitor',
+        name: '显示器',
+        group: 'peripheral',
+        sortHint: 'price-asc',
+        specLabels: ['尺寸'],
+        total: 820,
+        count: 2,
+        items: [
+          {
+            id: 'mon-bfg2ft',
+            name: 'Asus ROG Swift OLED PG27UCDM',
+            url: '',
+            price: 2699,
+            prevPrice: 906.99,
+            change: 1.9758,
+            prevDate: '2026-12-03',
+            changeBasisDays: 4,
+            suspect: true,
+            rating: 4.7,
+            ratingCount: 41,
+            brand: 'ASUS',
+            specs: { 尺寸: '27"' },
+          },
+          {
+            id: 'mon-quiet',
+            name: 'LG 27GP850-B',
+            url: '',
+            price: 296,
+            prevPrice: 300,
+            change: -0.0133,
+            prevDate: '2026-12-03',
+            changeBasisDays: 4,
+            suspect: false,
+            rating: 4.6,
+            ratingCount: 980,
+            brand: 'LG',
+            specs: { 尺寸: '27"' },
+          },
+        ],
+      },
+    ],
+  };
+
+  const table = () => screen.getByRole('table');
+  const rowOf = (name) => within(table()).getByText(name).closest('tr');
+
+  it('异常行渲染 ⚠ + 琥珀色，数值与百分比原样保留', () => {
+    render(h(ComponentsSection, { data: SUSPECT_DOC, status: 'ready' }));
+    const cell = within(rowOf('Asus ROG Swift OLED PG27UCDM')).getByText(/\+197\.6%/);
+    expect(cell.className).toContain('text-amber-300');
+    expect(cell.className).not.toContain('text-up');
+    expect(cell.textContent).toContain('⚠');
+    expect(cell.textContent).toContain('▲');
+  });
+
+  it('异常行 tooltip 写清「基准价可能异常」+ 基准日期 + 阈值', () => {
+    render(h(ComponentsSection, { data: SUSPECT_DOC, status: 'ready' }));
+    const cell = within(rowOf('Asus ROG Swift OLED PG27UCDM')).getByText(/\+197\.6%/);
+    expect(cell.getAttribute('title')).toBe(
+      '基准价可能异常：4 天前 $906.99（2026-12-03），单次波动超过 50%'
+    );
+  });
+
+  it('异常行的整格有读屏文案（不是让读屏用户去读 ⚠ 符号）', () => {
+    render(h(ComponentsSection, { data: SUSPECT_DOC, status: 'ready' }));
+    // 列序：型号 / 尺寸 / 价格 / 涨跌 / 评分 / 外链 —— 直接按 aria-label 找更稳
+    const cell = rowOf('Asus ROG Swift OLED PG27UCDM').querySelector('td[aria-label]');
+    expect(cell.getAttribute('aria-label')).toContain('基准价可能异常');
+    expect(cell.getAttribute('aria-label')).toContain('2026-12-03');
+  });
+
+  it('非异常行不得出现 ⚠，仍是红绿语义', () => {
+    render(h(ComponentsSection, { data: SUSPECT_DOC, status: 'ready' }));
+    const row = rowOf('LG 27GP850-B');
+    expect(row.textContent).not.toContain('⚠');
+    const cell = within(row).getByText(/-1\.3%/);
+    expect(cell.className).toContain('text-down');
+  });
+
+  it('手机卡片与表格都标（不会「表格标了、卡片没标」）', () => {
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: SUSPECT_DOC, status: 'ready' }));
+    expect(html.match(/⚠/g)).toHaveLength(2);
+    // 琥珀色只在异常行出现（表格 1 + 卡片 1），不会外溢到正常行
+    expect(html.match(/text-amber-300/g)).toHaveLength(2);
+  });
+
+  it('退化到上一轮快照的异常行 tooltip 不编造日期', () => {
+    const fallback = {
+      ...SUSPECT_DOC,
+      categories: [
+        {
+          ...SUSPECT_DOC.categories[0],
+          items: [
+            {
+              ...SUSPECT_DOC.categories[0].items[0],
+              prevDate: null,
+              changeBasisDays: 0.5,
+            },
+          ],
+        },
+      ],
+    };
+    render(h(ComponentsSection, { data: fallback, status: 'ready' }));
+    const cell = within(rowOf('Asus ROG Swift OLED PG27UCDM')).getByText(/\+197\.6%/);
+    expect(cell.getAttribute('title')).toBe('基准价可能异常：上一轮 $906.99，单次波动超过 50%');
+  });
+
+  it('老快照没有 suspect 字段时按正常行渲染（不误标）', () => {
+    const legacy = {
+      ...SUSPECT_DOC,
+      categories: [
+        {
+          ...SUSPECT_DOC.categories[0],
+          items: [{ ...SUSPECT_DOC.categories[0].items[0], suspect: undefined }],
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: legacy, status: 'ready' }));
+    expect(html).not.toContain('⚠');
+    expect(html).not.toContain('text-amber-300');
+  });
+});
+
+describe('沿用上一次快照的分类：无基准时显示「—」，不伪装成首次快照', () => {
+  const CARRIED_DOC = {
+    ...COMPONENTS_DOC,
+    changeBasis: { windowDays: 7, usedDate: '2026-12-01', usedDays: 3, method: 'history' },
+    categories: [
+      {
+        key: 'case',
+        name: '机箱',
+        group: 'core',
+        sortHint: 'popular',
+        specLabels: [],
+        total: 6912,
+        count: 1,
+        carriedOver: true,
+        fetchedAt: '2026-12-04T07:10:00.000Z',
+        items: [
+          {
+            id: 'case-x',
+            name: 'NZXT H5 Flow',
+            url: '',
+            price: 79,
+            prevPrice: null,
+            change: null,
+            prevDate: null,
+            changeBasisDays: null,
+            suspect: false,
+            rating: 4.6,
+            ratingCount: 120,
+            brand: 'NZXT',
+            specs: {},
+          },
+        ],
+      },
+    ],
+  };
+
+  it('tooltip 写「本轮该分类未更新」，不写「首次快照」', () => {
+    render(h(ComponentsSection, { data: CARRIED_DOC, status: 'ready' }));
+    const row = within(screen.getByRole('table')).getByText('NZXT H5 Flow').closest('tr');
+    // 列序：型号 / 价格 / 涨跌 / 评分 / 外链（该分类没有规格列），涨跌是第 3 个 td
+    const cell = row.querySelectorAll('td')[2].querySelector('span[title]');
+    expect(cell.textContent.trim()).toBe('—');
+    expect(cell.getAttribute('title')).toBe('本轮该分类未更新，且取不到 7 天前的基准价');
+    expect(cell.getAttribute('title')).not.toContain('首次快照');
+  });
+
+  it('非沿用分类仍用「首次快照，暂无对比基准」', () => {
+    const fresh = {
+      ...CARRIED_DOC,
+      categories: [{ ...CARRIED_DOC.categories[0], carriedOver: false }],
+    };
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: fresh, status: 'ready' }));
+    expect(html).toContain('首次快照，暂无对比基准');
+    expect(html).not.toContain('本轮该分类未更新');
   });
 });

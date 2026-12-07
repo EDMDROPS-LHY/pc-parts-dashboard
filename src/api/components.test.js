@@ -8,6 +8,7 @@ import {
   filterComponentRows,
   isValidComponentsDoc,
   loadComponents,
+  normalizeChangeBasis,
   normalizeComponentCategory,
   normalizeComponentItem,
   sortComponentRows,
@@ -136,6 +137,25 @@ describe('normalizeComponentItem / normalizeComponentCategory', () => {
     expect(normalizeComponentItem(null)).toBeNull();
   });
 
+  it('透传涨跌基准日期与距今天数（tooltip 靠它们写「4 天前 …（日期）」）', () => {
+    const item = normalizeComponentItem({
+      id: 'x',
+      price: 174,
+      prevPrice: 169,
+      change: 0.0296,
+      prevDate: '2026-12-03',
+      changeBasisDays: 4,
+    });
+    expect(item.prevDate).toBe('2026-12-03');
+    expect(item.changeBasisDays).toBe(4);
+  });
+
+  it('基准字段缺失 / 脏值时降级为 null，不产出 NaN 或乱日期', () => {
+    const item = normalizeComponentItem({ id: 'x', prevDate: '2026/12/03', changeBasisDays: 'N/A' });
+    expect(item.prevDate).toBeNull();
+    expect(item.changeBasisDays).toBeNull();
+  });
+
   it('快照没给 specLabels 时从商品规格键推导，表头不会整列消失', () => {
     const category = normalizeComponentCategory({
       key: 'case',
@@ -173,6 +193,12 @@ describe('filterComponentRows', () => {
 
   it('搜索能匹配规格值（用户会搜 AM5 / DDR5 / 165 Hz 这类词）', () => {
     expect(filterComponentRows(rows, { query: '120 w' }).map((row) => row.id)).toEqual(['cpu-9800x3d']);
+  });
+
+  it('兼容全角字符、连字符和跨字段的多关键词', () => {
+    expect(filterComponentRows(rows, { query: 'ｉ５ １４６００Ｋ' }).map((row) => row.id)).toEqual(['cpu-14600k']);
+    expect(filterComponentRows(rows, { query: '120W AMD 9800-X3D' }).map((row) => row.id)).toEqual(['cpu-9800x3d']);
+    expect(filterComponentRows(rows, { query: '120W Intel' })).toEqual([]);
   });
 
   it('品牌与搜索同时生效（交集）', () => {
@@ -287,6 +313,26 @@ describe('buildComponentView', () => {
   it('规格列直接用快照里的 specLabels 顺序', () => {
     expect(buildComponentView(DOC, {}).specLabels).toEqual(['核心数', 'TDP']);
     expect(buildComponentView(DOC, { categoryKey: 'monitor' }).specLabels).toEqual(['尺寸', '分辨率']);
+  });
+
+  it('透传涨跌基准口径；旧快照 / 示例数据缺字段时降级为 none + 7 天窗口', () => {
+    expect(buildComponentView(DOC, {}).changeBasis).toEqual({
+      windowDays: 7,
+      usedDate: null,
+      usedDays: 0.5,
+      method: 'none',
+    });
+    const withBasis = buildComponentView(
+      { ...DOC, changeBasis: { windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' } },
+      {}
+    );
+    expect(withBasis.changeBasis).toEqual({
+      windowDays: 7,
+      usedDate: '2026-12-03',
+      usedDays: 4,
+      method: 'history',
+    });
+    expect(normalizeChangeBasis({ method: 'weird', windowDays: 'x' }).method).toBe('none');
   });
 });
 

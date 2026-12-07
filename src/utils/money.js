@@ -99,30 +99,68 @@ export function formatPerGb(value, currency = 'CNY') {
 }
 
 /**
+ * 把涨跌小数按**显示精度**四舍五入成百分比数值，并把 -0 归一成 0。
+ *
+ * 为什么单独抽一个内部函数：格式化与方向判定必须用**同一套**四舍五入，
+ * 否则会出现「显示 -0.1%、颜色却是灰色无箭头」的自相矛盾展示
+ * （旧代码里 formatPercent 用 toFixed、changeTone 用 Math.round，
+ * 在 -0.0005 这类正好落在半格上的值上两边结论不同）。
+ *
+ * @param {unknown} value 涨跌小数
+ * @param {number} digits 百分比小数位
+ * @returns {number|null} 四舍五入后的百分比数值（0 表示持平），非法值返回 null
+ */
+function roundPercent(value, digits) {
+  const num = toNumber(value);
+  if (num === null) return null;
+  const percent = num * 100;
+  const rounded = Number(percent.toFixed(digits));
+  // 归一化负零：String(-0) 在某些路径上会渲染成 "-0.0"，看起来像「跌了一点点」
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
  * 涨跌幅格式化：输入是小数（0.031 表示 +3.1%）。
+ * 四舍五入结果为 0 时输出 `0.0%`（不带正负号），绝不输出 `-0.0%`。
  * @param {unknown} value
  * @param {number} [digits]
  * @returns {string} 例如 +3.1% / -0.4% / 0.0%
  */
 export function formatPercent(value, digits = 1) {
-  const num = toNumber(value);
-  if (num === null) return PLACEHOLDER;
   const safeDigits = Number.isFinite(digits) ? Math.max(0, Math.min(3, digits)) : 1;
-  const percent = num * 100;
-  const rounded = Number(percent.toFixed(safeDigits));
-  const sign = rounded > 0 ? '+' : '';
-  return `${sign}${rounded.toFixed(safeDigits)}%`;
+  const rounded = roundPercent(value, safeDigits);
+  if (rounded === null) return PLACEHOLDER;
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : '';
+  return `${sign}${Math.abs(rounded).toFixed(safeDigits)}%`;
 }
 
-/** 涨跌方向：'up' 上涨 / 'down' 下跌 / 'flat' 持平或缺失 */
-export function changeTone(value) {
-  const num = toNumber(value);
-  if (num === null) return 'flat';
-  // 先按「显示精度」四舍五入再判方向：0.0001（+0.01%）在页面上显示成 0.0%，
-  // 如果这里仍判成 up，就会出现「0.0% 配红色上箭头」的自相矛盾展示
-  const percent = Math.round(num * 1000) / 10;
-  if (percent === 0) return 'flat';
-  return percent > 0 ? 'up' : 'down';
+/**
+ * 是否「按显示精度看就是持平」。
+ *
+ * 判定口径必须与 formatPercent 完全一致：页面上写 0.0% 的行不能配箭头、不能染色。
+ * 这也是修「涨跌列全是 0」的展示层收尾 —— 数据里 0.0003 这种微小变化本来就该显示成 0.0%。
+ *
+ * @param {unknown} value
+ * @param {number} [digits]
+ * @returns {boolean} 缺值同样视为持平（由调用方决定显示占位符）
+ */
+export function isFlatChange(value, digits = 1) {
+  const safeDigits = Number.isFinite(digits) ? Math.max(0, Math.min(3, digits)) : 1;
+  const rounded = roundPercent(value, safeDigits);
+  return rounded === null || rounded === 0;
+}
+
+/**
+ * 涨跌方向：'up' 上涨 / 'down' 下跌 / 'flat' 持平或缺失。
+ * @param {unknown} value
+ * @param {number} [digits] 与 formatPercent 对齐的显示精度
+ * @returns {'up'|'down'|'flat'}
+ */
+export function changeTone(value, digits = 1) {
+  const safeDigits = Number.isFinite(digits) ? Math.max(0, Math.min(3, digits)) : 1;
+  const rounded = roundPercent(value, safeDigits);
+  if (rounded === null || rounded === 0) return 'flat';
+  return rounded > 0 ? 'up' : 'down';
 }
 
 /**

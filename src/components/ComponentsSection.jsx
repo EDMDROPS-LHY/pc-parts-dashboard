@@ -1,11 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { buildComponentView, SORT_MODES } from '../api/components.js';
 import {
-  changeArrow,
   changeClass,
   formatDateTime,
   formatPercent,
   formatUsd,
+  isFlatChange,
   PLACEHOLDER,
 } from '../utils/money.js';
 import { TableSkeleton } from './Skeleton.jsx';
@@ -53,23 +53,103 @@ function Rating({ rating, ratingCount }) {
 }
 
 /**
- * 涨跌展示：涨红跌绿，无基准时显示占位符。
- * @param {{change: number|null, prevPrice: number|null}} props
+ * 异常波动的判定阈值（百分比）。
+ *
+ * 与 scripts/lib/components-core.js 的 SUSPECT_CHANGE_THRESHOLD 保持一致：
+ * 前端 bundle 不能 import scripts/（Node 侧脚本），所以这里再写一份常量。
+ * 判定本身仍然只由抓取侧写进快照的 `suspect` 决定，这里只负责文案里的数字。
  */
-function Change({ change, prevPrice }) {
+const SUSPECT_THRESHOLD_PERCENT = 50;
+
+/** 异常波动的强调色：琥珀。刻意不用红绿 —— 红绿表达的是「真的涨/跌」，这里表达的是「这个价可能是脏数据」 */
+const SUSPECT_CLASS = 'text-amber-300';
+
+/**
+ * 涨跌基准的 tooltip 文案。
+ *
+ * 为什么必须写出「几天前 + 具体日期」：这一列现在对比的是 7 天前而不是上一轮，
+ * 只写「上次 $127.27」会让用户以为是 12 小时前的价格，看到 0.0% 时也无法判断
+ * 「是真的没动」还是「基准太近」。退化为上一轮快照时如实写「上一轮」，不含糊。
+ *
+ * @param {{prevPrice: number|null, prevDate: string|null, days: number|null, suspect?: boolean}} props
+ * @returns {string} 空字符串表示没有基准（不显示 tooltip）
+ */
+function changedFromTitle({ prevPrice, prevDate, days, suspect = false }) {
+  if (prevPrice === null) return '';
+  const priceText = formatUsd(prevPrice);
+  let basis = '';
+  if (prevDate) {
+    const dayText = Number.isFinite(days) ? `${Math.max(1, Math.round(days))} 天前` : '历史基准';
+    basis = `${dayText} ${priceText}（${prevDate}）`;
+  } else {
+    // 0.5 天说明是「上一轮快照」；连天数都没有（示例数据 / 老版本快照）时只敢写「上次」
+    basis = Number.isFinite(days) ? `上一轮 ${priceText}` : `上次 ${priceText}`;
+  }
+  // 异常行必须把「为什么标黄」说清楚：给出基准与阈值，用户自己能判断哪个价更可疑
+  return suspect ? `基准价可能异常：${basis}，单次波动超过 ${SUSPECT_THRESHOLD_PERCENT}%` : basis;
+}
+
+/**
+ * 涨跌单元格的读屏文本：只有标了「基准价可能异常」才给。
+ *
+ * 为什么要单独给 aria-label：`⚠` 是纯视觉提示，读屏用户听到「警告符号」毫无意义；
+ * 给整格一句完整的话，才等价于视力用户看到的那一眼。
+ *
+ * @param {{change: number|null, prevDate: string|null, suspect: boolean}} row
+ * @returns {string|undefined}
+ */
+function changeCellLabel(row) {
+  if (row.suspect !== true) return undefined;
+  const basis = row.prevDate ? `基准 ${row.prevDate}` : '基准上一轮快照';
+  return `涨跌 ${formatPercent(row.change)}，基准价可能异常（${basis}，单次波动超过 ${SUSPECT_THRESHOLD_PERCENT}%）`;
+}
+
+/**
+ * 涨跌展示：涨红跌绿，无基准时显示占位符。
+ *
+ * 不再画箭头的条件是「按显示精度四舍五入后为 0」——
+ * 用 isFlatChange 与 formatPercent 共用同一套四舍五入，避免「0.0% 配绿色下箭头」。
+ * 单次波动超过阈值的行改琥珀色并前置 `⚠`：数值一个都不改，只提示「这个基准可能有问题」。
+ *
+ * `carriedOver` 只影响**没有涨跌时**的占位说明：沿用 / 本轮未刷新的分类要写
+ * 「本轮该分类未更新，且取不到 7 天前的基准价」，否则用户会把旧价格当成「首次快照」的新商品。
+ *
+ * @param {{
+ *   change: number|null,
+ *   prevPrice: number|null,
+ *   prevDate: string|null,
+ *   changeBasisDays: number|null,
+ *   suspect?: boolean,
+ *   carriedOver?: boolean,
+ * }} props
+ */
+function Change({ change, prevPrice, prevDate, changeBasisDays, suspect = false, carriedOver = false }) {
   if (change === null) {
+    // 沿用上一轮快照的分类：价格是旧的、基准可能也取不到，必须说清「本轮没更新」，
+    // 不能再写「首次快照」——那会让用户以为是新商品
+    const title =
+      prevPrice !== null
+        ? '该商品本次无报价'
+        : carriedOver
+          ? '本轮该分类未更新，且取不到 7 天前的基准价'
+          : '首次快照，暂无对比基准';
     return (
-      <span className="text-slate-600" title={prevPrice === null ? '首次快照，暂无对比基准' : '该商品本次无报价'}>
+      <span className="text-slate-600" title={title}>
         {PLACEHOLDER}
       </span>
     );
   }
+  const flat = isFlatChange(change);
+  const title = changedFromTitle({ prevPrice, prevDate, days: changeBasisDays, suspect });
   return (
-    <span
-      className={changeClass(change)}
-      title={prevPrice === null ? '' : `上次 ${formatUsd(prevPrice)}`}
-    >
-      {changeArrow(change)} {formatPercent(change)}
+    <span className={suspect ? SUSPECT_CLASS : changeClass(change)} title={title}>
+      {suspect ? (
+        <span aria-hidden="true" className="mr-0.5 opacity-80">
+          ⚠
+        </span>
+      ) : null}
+      {flat ? '' : `${change > 0 ? '▲' : '▼'} `}
+      {formatPercent(change)}
     </span>
   );
 }
@@ -131,6 +211,7 @@ export default function ComponentsSection({
   isSample = false,
   error = null,
   status = 'ready',
+  refreshing = false,
   onRetry,
 }) {
   const [categoryKey, setCategoryKey] = useState('');
@@ -165,8 +246,29 @@ export default function ComponentsSection({
   };
 
   const emptyText = view.hasItems
-    ? '没有匹配的配件，试试清空搜索或换一个品牌'
+    ? '当前分类的已收录配件中没有匹配结果。试试缩短关键词或清除筛选。'
     : '该分类暂无数据';
+  const catalogTotal = view.activeCategory?.total;
+  const catalogIncomplete = !isSample && (catalogTotal == null || catalogTotal > view.totalRows);
+  const catalogUrl = activeKey ? `https://pcpartpicker.com/products/${encodeURIComponent(activeKey)}/` : '';
+
+  // 涨跌口径提示：看板里「涨跌」到底是跟 7 天前还是跟上一轮比，必须写出来。
+  // 历史不足时如实写「暂对比上一轮」，不要假装已经是 7 天口径。
+  const basisWindowDays = view.changeBasis.windowDays ?? 7;
+  const basisHint =
+    view.changeBasis.method === 'history'
+      ? ` · 涨跌对比 ${basisWindowDays} 天前`
+      : view.changeBasis.method === 'previous-snapshot'
+        ? ' · 涨跌暂对比上一轮'
+        : '';
+  // 该分类本轮抓取失败、沿用上一次快照：用于把「取不到基准」的 tooltip 说清楚
+  const carriedOver = view.activeCategory?.carriedOver === true;
+  const changeHeaderTitle =
+    view.changeBasis.method === 'history'
+      ? `对比 ${basisWindowDays} 天前的最低报价`
+      : view.changeBasis.method === 'previous-snapshot'
+        ? '对比上一轮快照的最低报价（历史不足 7 天）'
+        : '';
 
   return (
     <section className="panel p-4" aria-label="全品类配件行情">
@@ -175,6 +277,7 @@ export default function ComponentsSection({
           <h2 className="panel-title">全品类配件行情</h2>
           <p className="panel-hint">
             美国零售价 · USD · PCPartPicker，每 12 小时更新
+            {basisHint}
             {view.activeCategory ? ` · ${view.activeCategory.name} ${view.quotedCount}/${view.totalRows} 款有报价` : ''}
           </p>
         </div>
@@ -203,10 +306,10 @@ export default function ComponentsSection({
           role="alert"
           className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-200"
         >
-          <span>配件数据加载失败：{error}</span>
+          <span>{data ? '配件行情重新加载失败，仍显示上次成功加载的报价' : '配件数据加载失败'}：{error}</span>
           {typeof onRetry === 'function' ? (
-            <button type="button" onClick={onRetry} className="btn-ghost px-2 py-1 text-[10px]">
-              重试
+            <button type="button" onClick={onRetry} disabled={refreshing} className="btn-ghost px-2 py-1 text-[10px]">
+              {refreshing ? '重试中…' : '重试'}
             </button>
           ) : null}
         </div>
@@ -246,6 +349,19 @@ export default function ComponentsSection({
         ))}
       </div>
 
+      {view.activeCategory ? (
+        <p id="component-search-scope" className="mb-2 text-xs text-slate-400" aria-live="polite">
+          搜索仅限当前分类的{isSample ? '示例数据' : '本站已收录型号'}。{view.activeCategory.name}：
+          {view.totalRows.toLocaleString('zh-CN')} 款{!isSample && catalogTotal != null ? ` / 来源目录 ${catalogTotal.toLocaleString('zh-CN')} 款` : ''}。
+          {query.trim() || view.brand !== 'all' ? ` 当前匹配 ${view.rows.length} 款。` : ''}
+          {catalogIncomplete && catalogUrl ? (
+            <a href={catalogUrl} target="_blank" rel="noopener noreferrer" className="ml-1 text-brand-300 underline underline-offset-2">
+              查看来源目录（新窗口）
+            </a>
+          ) : null}
+        </p>
+      ) : null}
+
       {/* 工具条：搜索 / 品牌 / 排序 */}
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
         <label className="relative flex-1">
@@ -253,6 +369,7 @@ export default function ComponentsSection({
           <input
             type="search"
             value={query}
+            aria-describedby={view.activeCategory ? 'component-search-scope' : undefined}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索型号或规格，如 9800X3D / DDR5 / 165 Hz"
             className="w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:border-brand-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
@@ -326,7 +443,7 @@ export default function ComponentsSection({
                   <th scope="col" className="w-[84px] px-2 py-2 text-right font-medium">
                     价格
                   </th>
-                  <th scope="col" className="w-[76px] px-2 py-2 text-right font-medium">
+                  <th scope="col" className="w-[76px] px-2 py-2 text-right font-medium" title={changeHeaderTitle}>
                     涨跌
                   </th>
                   <th scope="col" className="w-[86px] px-2 py-2 text-right font-medium">
@@ -364,8 +481,15 @@ export default function ComponentsSection({
                       </td>
                     ))}
                     <td className="cell-num px-2 py-1.5 text-slate-100">{formatUsd(row.price)}</td>
-                    <td className="cell-num px-2 py-1.5">
-                      <Change change={row.change} prevPrice={row.prevPrice} />
+                    <td className="cell-num px-2 py-1.5" aria-label={changeCellLabel(row)}>
+                      <Change
+                        change={row.change}
+                        prevPrice={row.prevPrice}
+                        prevDate={row.prevDate}
+                        changeBasisDays={row.changeBasisDays}
+                        suspect={row.suspect}
+                        carriedOver={carriedOver}
+                      />
                     </td>
                     <td className="cell-num px-2 py-1.5">
                       <Rating rating={row.rating} ratingCount={row.ratingCount} />
@@ -395,8 +519,15 @@ export default function ComponentsSection({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="cell-num text-sm font-semibold text-slate-100">{formatUsd(row.price)}</p>
-                    <p className="cell-num text-[10px]">
-                      <Change change={row.change} prevPrice={row.prevPrice} />
+                    <p className="cell-num text-[10px]" aria-label={changeCellLabel(row)}>
+                      <Change
+                        change={row.change}
+                        prevPrice={row.prevPrice}
+                        prevDate={row.prevDate}
+                        changeBasisDays={row.changeBasisDays}
+                        suspect={row.suspect}
+                        carriedOver={carriedOver}
+                      />
                     </p>
                   </div>
                 </div>

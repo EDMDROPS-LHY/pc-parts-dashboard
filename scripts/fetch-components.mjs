@@ -26,17 +26,30 @@ import {
   API_BASE,
   buildCategoryBlock,
   buildComponentsDoc,
+  buildHistoryBaseline,
   buildPrevPriceIndex,
   buildProductsUrl,
+  carryOverBlock,
   collectProductPages,
+  historyKey,
+  HISTORY_RETENTION_DAYS,
+  CHANGE_BASIS_WINDOW_DAYS,
   isValidComponentsDoc,
+  normalizeHistory,
   parseScriptArgs,
   runWithConcurrency,
+  selectBasisDate,
   toNumber,
+  toUtcDay,
+  upsertHistorySample,
 } from './lib/components-core.js';
 
 const PROJECT_ROOT = process.cwd();
 const COMPONENTS_FILE = path.join(PROJECT_ROOT, 'public', 'data', 'components.json');
+// 历史价格基线：**独立文件**，因为涨跌要对比「7 天前」而不是「12 小时前」。
+// 若继续用 components.json 自己当基线，两轮只隔 12 小时，价格基本不动 → 整列 0.0%；
+// CI 排队重跑时更会读到几分钟前的快照，基线 = 当前价。
+const HISTORY_FILE = path.join(PROJECT_ROOT, 'data', 'component-history.json');
 
 // 允许本地用 mock 服务替换（仅用于自测脚本，线上不设置这个变量）
 const API_BASE_URL = process.env.APISH_API_BASE || API_BASE;
@@ -69,6 +82,23 @@ async function readJson(filePath) {
 async function writeJson(filePath, data) {
   await mkdir(path.dirname(filePath), { recursive: true });
   await writeFile(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+}
+
+/**
+ * 紧凑写 JSON（历史库专用）。
+ *
+ * 为什么这里不能用上面那个缩进 2 的 writeJson：
+ * 历史库是「1000 行 × 30 列」的数字矩阵，缩进后每行会多出 30 个换行，
+ * 文件从 200KB 膨胀到 1MB 以上，而且 diff 里全是格式噪音 —— 真正的价格变化反而看不见了。
+ * 紧凑单行写盘，diff 只有一行，肉眼能直接看出哪天多了价格。
+ *
+ * @param {string} filePath
+ * @param {any} data
+ * @returns {Promise<void>}
+ */
+async function writeJsonCompact(filePath, data) {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, `${JSON.stringify(data)}\n`, 'utf8');
 }
 
 /** 带状态码的接口错误，便于上层按 401 / 403 / 5xx 分别处理 */
@@ -180,7 +210,13 @@ async function callProducts(categoryKey, options) {
 /**
  * 抓一个分类，成功返回 block，失败返回 { error }（**不抛**，由主流程决定跳过还是整体失败）。
  * @param {object} category
- * @param {{key: string, prevIndex: Map<string, number>}} options
+ * @param {{
+ *   key: string,
+ *   prevIndex: Map<string, number>,
+ *   history: object,
+ *   basisDate: string|null,
+ *   today: string,
+ * }} options
  * @returns {Promise<{block?: object, error?: string, requests: number, credits: number}>}
  */
 async function fetchCategory(category, options) {
@@ -190,7 +226,23 @@ async function fetchCategory(category, options) {
   );
   if (result.error) return result;
 
-  const block = buildCategoryBlock({ category, payload: result.payload, prevIndex: options.prevIndex });
+  // 基准价要等拿到商品列表才知道 id，所以放在这里建：
+  // 只给「本轮真正要展示的商品」算基准，历史库里有但已下架的商品不需要查
+  const products = Array.isArray(result.payload?.products) ? result.payload.products : [];
+  const basisById = buildHistoryBaseline(
+    options.history,
+    products.map((raw) => ({ categoryKey: category.key, id: raw?.id })),
+    options.basisDate,
+    options.prevIndex,
+    { today: options.today }
+  );
+
+  const block = buildCategoryBlock({
+    category,
+    payload: result.payload,
+    prevIndex: options.prevIndex,
+    basisById,
+  });
   if (!block?.items.length && result.payload.total !== 0) {
     return { ...result, error: '未收到有效商品' };
   }
@@ -287,13 +339,29 @@ async function main() {
       : '对比基准：无（首次运行，本次所有商品的 prevPrice / change 均为 null）'
   );
 
+  // 历史库可能不存在（第一次部署）或被人手改坏：两种情况都当作空库，
+  // 让本轮退化为「对比上一轮」，而不是直接抛错中断抓取
+  const today = toUtcDay(new Date());
+  const history = normalizeHistory(await readJson(HISTORY_FILE));
+  const basis = selectBasisDate(history, today, { windowDays: CHANGE_BASIS_WINDOW_DAYS });
+  if (basis.method === 'history') {
+    console.log(
+      `涨跌基准：${basis.date}（${basis.days} 天前，目标窗口 ${CHANGE_BASIS_WINDOW_DAYS} 天）· 历史库已积累 ${history.dates.length} 天`
+    );
+  } else {
+    console.log(
+      '涨跌基准：上一轮快照（历史库不足一天，先退化为上一轮；明天起自动切到 7 天前）'
+    );
+  }
+
   console.log(`抓取 ${categories.length} 个分类（并发 ${args.concurrency}）…`);
   const tasks = categories.map((category) => () =>
-    fetchCategory(category, { key, prevIndex })
+    fetchCategory(category, { key, prevIndex, history, basisDate: basis.date, today })
   );
   const results = await runWithConcurrency(tasks, args.concurrency);
 
   const blocks = [];
+  const freshBlocks = [];
   const failed = [];
   const carried = [];
   let requests = 0;
@@ -311,6 +379,8 @@ async function main() {
         `  ✓ ${category.key.padEnd(20)} ${String(items.length).padStart(3)} 条（有报价 ${quoted}）· total ${result.block.total ?? '—'}`
       );
       blocks.push(result.block);
+      // 只有本轮真的抓成功的分类才能写进历史库（见下方写盘处的说明）
+      freshBlocks.push(result.block);
       return;
     }
 
@@ -320,9 +390,16 @@ async function main() {
     // 旧的 fetchedAt 会如实保留，前端「更新时间」能看出它没有刷新
     const previous = prevBlocks.get(category.key);
     if (previous && Array.isArray(previous.items) && previous.items.length > 0) {
-      blocks.push({ ...previous, carriedOver: true });
+      // 但 item 里的涨跌是**上一轮的旧值**，必须按该 block 自己的快照日期重算：
+      // 否则连续失败几天后，这个 Tab 会整列回到修复前的 0.0% 和过期日期
+      const rebuilt = carryOverBlock(previous, { history });
+      if (!rebuilt) {
+        console.warn('    ! 沿用块重算失败（历史库异常？），暂时保留旧涨跌值；请检查 data/component-history.json');
+      }
+      blocks.push(rebuilt || { ...previous, carriedOver: true });
       carried.push(category.key);
       console.warn(`    → 沿用上一次快照（${previous.items.length} 条，fetchedAt ${previous.fetchedAt || '未知'}）`);
+      console.warn('      涨跌已按该快照日期重算；取不到基准的行显示「—」，不会填 0');
     }
   });
 
@@ -333,9 +410,22 @@ async function main() {
   }
 
   // 手动只刷新部分分类时，保留没有请求的分类，避免调试运行缩小搜索覆盖。
+  // 但**必须重算涨跌**：这份 block 本轮没刷新，item 里的 change / prevDate 还是旧值，
+  // 原样推回去会让这 8 个 Tab 一直停在修复前的 0.0%（和 carriedOver 的病完全一样）。
+  // carriedOver: true 也是准确语义 —— 它本轮确实没更新，前端会写「本轮该分类未更新…」。
   const requested = new Set(categories.map((category) => category.key));
+  const preserved = [];
   for (const [categoryKey, previous] of prevBlocks) {
-    if (!requested.has(categoryKey) && CATEGORY_KEYS.includes(categoryKey)) blocks.push(previous);
+    if (requested.has(categoryKey) || !CATEGORY_KEYS.includes(categoryKey)) continue;
+    const rebuilt = carryOverBlock(previous, { history });
+    if (!rebuilt) {
+      console.warn('    ! 未请求分类的重算失败（历史库异常？），暂时保留旧涨跌值；请检查 data/component-history.json');
+    }
+    blocks.push(rebuilt || previous);
+    preserved.push(categoryKey);
+  }
+  if (preserved.length > 0) {
+    console.log(`  本轮未请求（沿用上次数据）：${preserved.join(', ')}`);
   }
 
   // 保持分类顺序稳定（= Tab 顺序），避免并发完成顺序不同导致 diff 抖动
@@ -347,6 +437,12 @@ async function main() {
     requests,
     creditsUsed,
     failed,
+    changeBasis: {
+      windowDays: CHANGE_BASIS_WINDOW_DAYS,
+      usedDate: basis.date,
+      usedDays: basis.days,
+      method: basis.method,
+    },
   });
 
   if (!isValidComponentsDoc(doc)) {
@@ -357,6 +453,23 @@ async function main() {
 
   await writeJson(COMPONENTS_FILE, doc);
 
+  // 历史库只收「本轮成功抓取」的价格：
+  // 失败分类沿用上次 block，里面是上一次的价格，若把它当成今天的价格写进去，
+  // 7 天后的涨跌就会拿两次同样的旧价对比 —— 又变回一列 0.0%。
+  const priceById = new Map();
+  freshBlocks.forEach((block) => {
+    const items = Array.isArray(block.items) ? block.items : [];
+    items.forEach((item) => {
+      const rowKey = historyKey(block.key, item.id);
+      // 缺货（price 为 null）留空槽，绝不写成 0：否则未来算涨跌会除以 0 得到 Infinity
+      if (!rowKey || item.price === null) return;
+      priceById.set(rowKey, item.price);
+    });
+  });
+
+  const nextHistory = upsertHistorySample(history, today, priceById, HISTORY_RETENTION_DAYS);
+  await writeJsonCompact(HISTORY_FILE, { ...nextHistory, updatedAt: doc.generatedAt });
+
   const totalItems = doc.categories.reduce((sum, category) => sum + category.items.length, 0);
   const quotedItems = doc.categories.reduce(
     (sum, category) => sum + category.items.filter((item) => item.price !== null).length,
@@ -365,6 +478,12 @@ async function main() {
   console.log('');
   console.log(
     `[ OK ] 写入 ${path.relative(PROJECT_ROOT, COMPONENTS_FILE)}：${doc.categories.length} 个分类 / ${totalItems} 个商品（有报价 ${quotedItems}）`
+  );
+  console.log(
+    `       涨跌基准 ${basis.date ?? '上一轮快照'}，${doc.changeBasis.method === 'history' ? `距今 ${doc.changeBasis.usedDays} 天` : '历史不足，暂对比上一轮'}`
+  );
+  console.log(
+    `       历史库 ${path.relative(PROJECT_ROOT, HISTORY_FILE)}：${nextHistory.dates.length} 天 × ${nextHistory.ids.length} 个商品（本轮写入 ${priceById.size} 个价格）`
   );
   console.log(`       快照时间 ${doc.generatedAt}，HTTP 请求 ${requests} 次，消耗 ${creditsUsed} credits`);
   console.log(`       耗时 ${Math.round((Date.now() - startedAt) / 1000)}s`);
