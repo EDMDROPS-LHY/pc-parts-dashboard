@@ -43,6 +43,7 @@ import {
   toUtcDay,
   upsertHistorySample,
 } from './lib/components-core.js';
+import { describeFx, FX_BACKUP_URL, FX_PRIMARY_URL, resolveFx } from './lib/fx-rate.js';
 
 const PROJECT_ROOT = process.cwd();
 const COMPONENTS_FILE = path.join(PROJECT_ROOT, 'public', 'data', 'components.json');
@@ -267,6 +268,12 @@ function printPlan(categories) {
   console.log(`  分类数：${categories.length}（全部 ${CATEGORY_KEYS.length} 个）；最多 ${planned} credits（不含重试）`);
   console.log('  认证头：x-api-key（来自环境变量 APISH_KEY）');
   console.log('  说明：CPU、主板、固态 / 硬盘最多两页，其余一页；目录已读完时停止。');
+  // 汇率也列进计划里（dry-run 的承诺是「不发任何请求」，包括这两个免费接口），
+  // 否则「跑一次 dry-run 看到只有 10 个 URL」会和「实际还要打两次汇率接口」对不上
+  console.log('');
+  console.log('  另需 1–2 次汇率请求（免费、不消耗 api.sh credits，抓不到不影响抓取）：');
+  console.log(`    1. GET ${FX_PRIMARY_URL}`);
+  console.log(`    2. GET ${FX_BACKUP_URL}（仅当主源失败时）`);
 }
 
 /**
@@ -353,6 +360,13 @@ async function main() {
       '涨跌基准：上一轮快照（历史库不足一天，先退化为上一轮；明天起自动切到 7 天前）'
     );
   }
+
+  // 汇率（美元 → 人民币折算口径）：四层降级，**永不抛错**。
+  // 它必须在抓分类之前算好 —— 这样万一两个汇率源都挂，日志里那两行 warn 会出现在
+  // 一长串分类结果之前，而不是被 13 条 ✓ 埋在最底下。
+  // prevFx 来自上一轮快照：两个源都失败时沿用旧汇率，比常量兜底更接近真实汇率。
+  const fx = await resolveFx({ prevFx: prevDoc?.fx, onWarn: (message) => console.warn(message) });
+  console.log(describeFx(fx));
 
   console.log(`抓取 ${categories.length} 个分类（并发 ${args.concurrency}）…`);
   const tasks = categories.map((category) => () =>
@@ -443,6 +457,7 @@ async function main() {
       usedDays: basis.days,
       method: basis.method,
     },
+    fx,
   });
 
   if (!isValidComponentsDoc(doc)) {
@@ -486,6 +501,7 @@ async function main() {
     `       历史库 ${path.relative(PROJECT_ROOT, HISTORY_FILE)}：${nextHistory.dates.length} 天 × ${nextHistory.ids.length} 个商品（本轮写入 ${priceById.size} 个价格）`
   );
   console.log(`       快照时间 ${doc.generatedAt}，HTTP 请求 ${requests} 次，消耗 ${creditsUsed} credits`);
+  console.log(`       ${describeFx(doc.fx)}（折算仅供参考，非国内成交价）`);
   console.log(`       耗时 ${Math.round((Date.now() - startedAt) / 1000)}s`);
   if (carried.length > 0) console.log(`       沿用上次数据：${carried.join(', ')}`);
   if (failed.length > 0) console.log(`       本次失败分类：${failed.join(', ')}（其余分类照常更新）`);

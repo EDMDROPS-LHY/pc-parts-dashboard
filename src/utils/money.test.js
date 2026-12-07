@@ -7,6 +7,7 @@ import {
   changeColor,
   changeTone,
   formatBandwidth,
+  formatCny,
   formatCount,
   formatDateTime,
   formatMemorySize,
@@ -218,6 +219,83 @@ describe('美元单币种格式化（全品类配件板块专用）', () => {
     expect(formatUsd(null)).toBe('—');
     expect(formatUsd(undefined)).toBe('—');
     expect(formatUsd('N/A')).toBe('—');
+  });
+});
+
+describe('人民币折算（美元价 → ≈¥ 参考值）', () => {
+  const RATE = 6.674023;
+
+  it('千分位 + 整数 + ≈¥ 前缀，不带空格', () => {
+    expect(formatCny(2699, RATE)).toBe('≈¥18,013');
+    expect(formatCny(7999, RATE)).toBe('≈¥53,386');
+    expect(formatCny(444, RATE)).toBe('≈¥2,963');
+    expect(formatCny(0, RATE)).toBe('≈¥0');
+  });
+
+  it('百万以下一律千分位整数（宽度与主价 `$71,639.99` 相当，不会挤歪价格列）', () => {
+    // $71,639.99 → ¥478,127：10 字符，和主价同宽
+    expect(formatCny(71639.99, RATE)).toBe('≈¥478,127');
+    // 阈值下一档的最大值：折算后 999,996，仍走千分位
+    expect(formatCny(149834, RATE)).toBe('≈¥999,996');
+  });
+
+  it('百万及以上改用「万」为单位、1 位小数（中文单位，不用 k / M）', () => {
+    // 真实快照里最贵的那条（Mushkin Source HC $333,126.06，整箱料号的脏价）
+    expect(formatCny(333126.06, RATE)).toBe('≈¥222.3万');
+    // 阈值上方的第一档
+    expect(formatCny(149835, RATE)).toBe('≈¥100.0万');
+    expect(formatCny(150000, RATE)).toBe('≈¥100.1万');
+    expect(formatCny(2222222, RATE)).toBe('≈¥1,483.1万');
+    // 单位是「万」而不是 M / k —— 中文界面里用户脑子里没有 M
+    expect(formatCny(333126.06, RATE)).not.toMatch(/[kM]/);
+  });
+
+  it('阈值按**折算后**的金额判定，不是按美元原值（否则会出现「显示 ¥1,000,002 却还走千分位」）', () => {
+    // 两者的美元价只差 1，但折算后正好跨过 1,000,000
+    expect(formatCny(149834, RATE)).toBe('≈¥999,996');
+    expect(formatCny(149835, RATE)).toBe('≈¥100.0万');
+    // 反例证明：若按美元阈值（1e6 / 6.674 ≈ 149,834.66）之外的错误口径判定，
+    // 这两个值会落在同一档，宽度也就不会随金额变化
+    expect(formatCny(149834, RATE)).not.toContain('万');
+    expect(formatCny(149835, RATE)).toContain('万');
+  });
+
+  it('四舍五入到整数（12.99 × 6.674023 = 86.7 → 87）', () => {
+    expect(formatCny(12.99, RATE)).toBe('≈¥87');
+    // 0.99 美元的小件折算成 ≈¥7，量级仍然可读；小数位反而会变成噪音
+    expect(formatCny(0.99, RATE)).toBe('≈¥7');
+  });
+
+  it('缺值 / 非法值返回占位符（页面绝不能出现 ≈¥NaN）', () => {
+    [null, undefined, '', 'N/A', Number.NaN, Number.POSITIVE_INFINITY].forEach((value) => {
+      expect(formatCny(value, RATE)).toBe('—');
+    });
+  });
+
+  it('汇率为 0 / 负数 / 非法值一律返回占位符（宁可不显示，也不能乘出错价）', () => {
+    [0, -6.6, null, undefined, 'abc', Number.NaN].forEach((rate) => {
+      expect(formatCny(2699, rate)).toBe('—');
+    });
+  });
+
+  it('负价一律返回占位符（折算不能把脏数据抹成看起来正常的正数）', () => {
+    // 主价会显示 $-0.40 / $-100.00（一眼异常），折算行如果写 ≈¥3 / ≈¥667，
+    // 反而会让用户以为「只是汇率换算的小数误差」——辅助信息不能抹平错误信号
+    expect(formatCny(-0.4, 6.67)).toBe('—');
+    expect(formatCny(-100, 6.67)).toBe('—');
+    expect(formatCny(-2699, RATE)).toBe('—');
+  });
+
+  it('负零不是负数（它就是零）：-0 照常显示 ≈¥0，且不出现 ≈¥-0', () => {
+    expect(formatCny(-0, 6.67)).toBe('≈¥0');
+    expect(formatCny(0, 1)).toBe('≈¥0');
+    // 0 × rate 得到 +0；即使某条路径给出 -0，也不能渲染成 ≈¥-0
+    expect(formatCny(0, 6.67)).toBe('≈¥0');
+  });
+
+  it('与 formatUsd 同源同值：同一个价格的主价与折算值不会互相矛盾', () => {
+    expect(formatUsd(2699)).toBe('$2,699.00');
+    expect(formatCny(2699, RATE)).toBe('≈¥18,013');
   });
 });
 

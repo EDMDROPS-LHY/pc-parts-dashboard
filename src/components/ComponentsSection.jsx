@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { buildComponentView, formatBasisLabel, SORT_MODES } from '../api/components.js';
 import {
   changeClass,
+  formatCny,
   formatDateTime,
   formatPercent,
   formatUsd,
@@ -155,6 +156,44 @@ function Change({ change, prevPrice, prevDate, changeBasisDays, suspect = false,
 }
 
 /**
+ * 人民币折算次行的样式（表格用）。
+ *
+ * text-[10px] + 灰：这行是**参考值**，视觉权重必须明显低于美元主价，
+ * 否则国内用户会先看到 ≈¥ 那一行、把它当成本页的主口径。
+ * whitespace-nowrap：`≈¥18,002` 一旦被拆成两行，价格列的纵向节奏就乱了。
+ */
+const CNY_HINT_CLASS = 'block text-[10px] font-normal text-slate-500 tnum whitespace-nowrap';
+
+/**
+ * 人民币折算次行（表格与手机卡片共用同一套数字与同一套合法性判断）。
+ *
+ * 为什么要单独一个组件：桌面表格和手机卡片是两条独立的渲染路径，
+ * 折算逻辑写两遍迟早会出现「表格按汇率算了、卡片忘了算」的不一致；
+ * 而口径（取整、千分位、≈ 前缀）必须两边一模一样。
+ *
+ * `aria-hidden`：读屏会把主价念一遍，再念一遍折算值纯属噪音 ——
+ * 美元价才是这个板块的真实报价，人民币只是给国内用户的量级参考。
+ *
+ * `price === null` 时不渲染：那里主价已经是「—」，
+ * 再补一个「≈¥—」等于告诉用户「这个价折算失败」，而事实是**这个商品没有报价**。
+ *
+ * `price < 0` 时同样整行不渲染：负价是脏数据，主价 `-$3.00` 本身已经是可疑信号，
+ * 而 `formatCny` 对负值会返回 `—` —— 那样价格列下方就挂了一条孤零零的横杠，
+ * 既不是数字也不像占位，等于在同一个格子里制造第二处疑问。
+ * 与 `fx` 缺失时一致：不可信的东西干脆不显示，只留下那条真正有信息量的主价。
+ *
+ * @param {{price: number|null, rate: number|null}} props rate 为 null 表示快照没有可用汇率
+ */
+function CnyHint({ price, rate }) {
+  if (price === null || price < 0 || rate === null) return null;
+  return (
+    <span aria-hidden="true" className={CNY_HINT_CLASS}>
+      {formatCny(price, rate)}
+    </span>
+  );
+}
+
+/**
  * 外链图标（型号详情页）。
  * @param {{href: string, label: string}} props
  */
@@ -188,12 +227,15 @@ function ExternalLink({ href, label }) {
 }
 
 /**
- * 全品类配件行情板块（美国零售价 · USD）。
+ * 全品类配件行情板块（美国零售价 · USD + 人民币折算参考值）。
  *
  * 为什么单独成一个全宽板块、而不是塞进上面三栏：
  * 上面三栏的口径是「三市场在售要价中位数」（含闲鱼人民币），本板块是「美国零售最低价（USD）」，
  * 两者混在同一张表里会让人误以为都是国内价。独立板块 + 标题里写明「美国零售价 · USD」，
  * 是让用户第一眼就知道口径不同的最低成本做法。
+ *
+ * 价格列的两行是有主次的：美元价是**真实报价**，`≈¥` 只是按当日汇率折算的参考值。
+ * 所以次行一律更小更灰、且不参与排序筛选（同一个汇率下按美元排与按人民币排等价）。
  *
  * 组件内部自己管分类 / 搜索 / 品牌 / 排序四项状态，**不碰 App 的 market 状态** ——
  * 切闲鱼 / eBay 不应该影响这个板块，反之亦然。
@@ -258,6 +300,9 @@ export default function ComponentsSection({
   const basisLabel = formatBasisLabel(view.changeBasis);
   // 该分类本轮抓取失败、沿用上一次快照：用于把「取不到基准」的 tooltip 说清楚
   const carriedOver = view.activeCategory?.carriedOver === true;
+  // 汇率整块不可用时一律为 null：页面既不显示次行、也不提折算（写「汇率不可用」会让用户以为页面坏了）
+  const fx = view.fx;
+  const fxRate = fx ? fx.rate : null;
 
   return (
     <section className="panel p-4" aria-label="全品类配件行情">
@@ -290,10 +335,29 @@ export default function ComponentsSection({
                 </span>
               </>
             ) : null}
+            {/*
+              折算口径短语：写法与上面两段**完全一致**（空格留在 span 外、`· ` 写在 span 内）。
+              U+00B7 前面不允许断行，若把前导空格一起锁进 nowrap，短语前面就没有合法断点了，
+              浏览器会退回去拆汉字（390px 会把「更新」拆成「更 / 新」）。
+              fx 为 null 时整段不渲染 —— 不写「汇率不可用」，那会让用户以为页面坏了。
+            */}
+            {fx ? (
+              <>
+                {' '}
+                <span className="whitespace-nowrap">{`· ${fx.label}`}</span>
+              </>
+            ) : null}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="chip border-amber-400/30 bg-amber-500/10 text-amber-200" title="美国零售价，非中国行情">
+          {/*
+            可见文字保持「美国零售价 · USD」不变（窄屏 chip 挤不下更长的文案），
+            但 tooltip 必须把人民币那一行的性质说清楚：折算参考值 ≠ 国内成交价。
+          */}
+          <span
+            className="chip border-amber-400/30 bg-amber-500/10 text-amber-200"
+            title="价格为 PCPartPicker 美国零售最低价；人民币为按当日汇率折算的参考值，非国内成交价"
+          >
             美国零售价 · USD
           </span>
           {view.generatedAt ? (
@@ -491,7 +555,14 @@ export default function ComponentsSection({
                         {row.specs[label] || PLACEHOLDER}
                       </td>
                     ))}
-                    <td className="cell-num px-2 py-1.5 text-slate-100">{formatUsd(row.price)}</td>
+                    {/*
+                      价格列：美元主价（原样式不变）+ 人民币折算次行。
+                      主价永远是第一眼看到的那一行 —— 这里没有币种切换，USD 才是真实报价。
+                    */}
+                    <td className="cell-num px-2 py-1.5 text-slate-100">
+                      {formatUsd(row.price)}
+                      <CnyHint price={row.price} rate={fxRate} />
+                    </td>
                     <td className="cell-num px-2 py-1.5" aria-label={changeCellLabel(row)}>
                       <Change
                         change={row.change}
@@ -530,6 +601,11 @@ export default function ComponentsSection({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="cell-num text-sm font-semibold text-slate-100">{formatUsd(row.price)}</p>
+                    {/*
+                      手机卡片的折算次行不加额外 margin：卡片里本来就挤，
+                      靠 10px 行高自然叠在主价下面即可（多一行 margin 会把卡片撑高半屏）。
+                    */}
+                    <CnyHint price={row.price} rate={fxRate} />
                     <p className="cell-num text-[10px]" aria-label={changeCellLabel(row)}>
                       <Change
                         change={row.change}

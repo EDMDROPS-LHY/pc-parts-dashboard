@@ -936,6 +936,31 @@ export function carryOverBlock(previous, options = {}) {
 }
 
 /**
+ * 归一化要写进快照顶层的 `fx` 块（美元 → 人民币折算口径）。
+ *
+ * 为什么写盘前还要再校验一遍：这份数据是「乘进每一个价格」的乘数，
+ * 一旦哪天降级逻辑写错、把 0 或 NaN 写进文件，前端就会整列显示 ≈¥0 / ≈¥NaN。
+ * 宁可整块不写（前端会自动不显示折算），也不能把一个错乘数留在仓库里。
+ *
+ * @param {unknown} raw resolveFx 的产物（或手工编辑过的 fx）
+ * @returns {{from: string, to: string, rate: number, asOf: string|null, source: string, stale: boolean}|null}
+ */
+export function normalizeFxSnapshot(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rate = toNumber(raw.rate);
+  if (rate === null || rate <= 0) return null;
+  return {
+    from: typeof raw.from === 'string' && raw.from ? raw.from : 'USD',
+    to: typeof raw.to === 'string' && raw.to ? raw.to : 'CNY',
+    rate,
+    // asOf 只收严格日期：前端提示行会把它原样拼进「（2026-12-07）」
+    asOf: toUtcDay(raw.asOf),
+    source: typeof raw.source === 'string' && raw.source ? raw.source : 'fallback',
+    stale: raw.stale === true,
+  };
+}
+
+/**
  * 组装整份 components.json。
  * @param {object[]} blocks buildCategoryBlock 的结果数组（已过滤 null）
  * @param {{
@@ -944,6 +969,7 @@ export function carryOverBlock(previous, options = {}) {
  *   creditsUsed?: number,
  *   failed?: string[],
  *   changeBasis?: {windowDays?: number, usedDate?: string|null, usedDays?: number|null, method?: string},
+ *   fx?: object|null,
  * }} [options]
  * @returns {object}
  */
@@ -952,6 +978,7 @@ export function buildComponentsDoc(blocks, options = {}) {
   const rawNow = options.now === undefined ? Date.now() : options.now;
   const date = rawNow instanceof Date ? rawNow : new Date(rawNow);
   const generatedAt = Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+  const fx = normalizeFxSnapshot(options.fx);
 
   return {
     generatedAt,
@@ -959,6 +986,9 @@ export function buildComponentsDoc(blocks, options = {}) {
     note: COMPONENTS_NOTE,
     // 口径必须跟着数据走：这一列涨跌是「对比 7 天前」还是「对比上一轮」，由这里说了算
     changeBasis: normalizeChangeBasis(options.changeBasis),
+    // 折算口径同理：前端不猜汇率，只读这里。没有 fx 时整个字段不出现（而不是写 null），
+    // 老快照与示例数据因此天然是「无折算」形态，不需要另写一套判断
+    ...(fx ? { fx } : {}),
     usage: {
       requests: toNumber(options.requests) ?? categories.length,
       creditsUsed: toNumber(options.creditsUsed) ?? categories.length,

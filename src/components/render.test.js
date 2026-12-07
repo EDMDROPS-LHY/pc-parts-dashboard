@@ -1168,3 +1168,244 @@ describe('沿用上一次快照的分类：无基准时显示「—」，不伪�
     expect(html).not.toContain('本轮该分类未更新');
   });
 });
+
+describe('人民币折算次行（美元主价 + ≈¥ 参考值）', () => {
+  /**
+   * 带汇率的快照：
+   * - 一条 $2,699（折算 ≈¥18,002，按提示行口径手算 2699 × 6.67 = 18002.33）+16.2% 涨价；
+   * - 一条 price 为 null（页面显示「—」，绝不能再补一个「≈¥—」）。
+   */
+  const FX_DOC = {
+    ...COMPONENTS_DOC,
+    changeBasis: { windowDays: 7, usedDate: '2026-12-03', usedDays: 4, method: 'history' },
+    fx: { from: 'USD', to: 'CNY', rate: 6.674023, asOf: '2026-12-07', source: 'er-api', stale: false },
+    categories: [
+      {
+        key: 'monitor',
+        name: '显示器',
+        group: 'core',
+        sortHint: 'price-desc',
+        specLabels: ['尺寸'],
+        total: 820,
+        count: 2,
+        fetchedAt: '2026-12-07T06:08:19.789Z',
+        items: [
+          {
+            id: 'mon-2699',
+            name: 'Asus ROG Swift OLED PG27UCDM',
+            url: '',
+            price: 2699,
+            prevPrice: 2323.5,
+            change: 0.1616,
+            prevDate: '2026-12-03',
+            changeBasisDays: 4,
+            rating: 4.7,
+            ratingCount: 41,
+            brand: 'ASUS',
+            specs: { 尺寸: '27"' },
+          },
+          {
+            id: 'mon-null',
+            name: 'AOC 24G2',
+            url: '',
+            price: null,
+            prevPrice: 159,
+            change: null,
+            rating: 4.6,
+            ratingCount: 1100,
+            brand: 'AOC',
+            specs: { 尺寸: '24"' },
+          },
+        ],
+      },
+    ],
+  };
+
+  const table = () => screen.getByRole('table');
+  const tableRow = (name) => within(table()).getByText(name).closest('tr');
+  const cardRow = (name) => screen.getAllByText(name).map((el) => el.closest('li')).find(Boolean);
+
+  it('桌面表格：美元主价 + ≈¥ 次行，数字与手算一致', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const row = tableRow('Asus ROG Swift OLED PG27UCDM');
+    expect(within(row).getByText('$2,699.00')).toBeTruthy();
+    const cny = within(row).getByText('≈¥18,002');
+    expect(cny.className).toContain('text-[10px]');
+    expect(cny.className).toContain('whitespace-nowrap');
+    // 读屏念两遍价格是噪音：主价已经念过了
+    expect(cny.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('手机卡片：同一套 formatCny（两条渲染路径各命中一次）', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const card = cardRow('Asus ROG Swift OLED PG27UCDM');
+    expect(card).toBeTruthy();
+    expect(within(card).getByText('$2,699.00')).toBeTruthy();
+    expect(within(card).getByText('≈¥18,002')).toBeTruthy();
+    // 桌面 + 手机两条路径都渲染了折算值，且数字完全一致
+    expect(screen.getAllByText('≈¥18,002')).toHaveLength(2);
+  });
+
+  it('无报价的行不出现「≈¥—」（没有报价 ≠ 折算失败）', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const row = tableRow('AOC 24G2');
+    expect(row.textContent).toContain('—');
+    expect(row.textContent).not.toContain('≈¥—');
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    expect(html).not.toContain('≈¥—');
+  });
+
+  it('负价的行不渲染折算次行（不能挂一条孤零零的「—」）', () => {
+    // 负价是脏数据：主价 `-$3.00` 本身已是可疑信号，
+    // 折算行若渲染出 formatCny 对负值返回的「—」，价格列下方就多一条既不是数字也不像占位的横杠
+    const negativeDoc = {
+      ...FX_DOC,
+      categories: [
+        {
+          ...FX_DOC.categories[0],
+          items: [
+            {
+              id: 'neg-price',
+              name: 'Broken Price Sample',
+              url: '',
+              price: -3,
+              prevPrice: null,
+              change: null,
+              rating: null,
+              ratingCount: null,
+              brand: 'ASUS',
+              specs: { 尺寸: '27"' },
+            },
+          ],
+        },
+      ],
+    };
+    render(h(ComponentsSection, { data: negativeDoc, status: 'ready' }));
+
+    // 桌面表格：价格格只有主价，没有折算 span，文本里也没有「—」
+    const row = tableRow('Broken Price Sample');
+    const priceCell = row.querySelector('td.cell-num');
+    expect(priceCell.textContent).toBe('-$3.00');
+    expect(priceCell.querySelector('span[aria-hidden="true"]')).toBeNull();
+
+    // 手机卡片：右栏只有「主价 + 涨跌占位」两个块，没有折算 span
+    const card = cardRow('Broken Price Sample');
+    const cardPriceBlock = card.querySelector('div.shrink-0');
+    expect(cardPriceBlock.querySelector('span[aria-hidden="true"]')).toBeNull();
+    expect(cardPriceBlock.textContent).toContain('-$3.00');
+
+    // 整页也不该出现折算占位符
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: negativeDoc, status: 'ready' }));
+    expect(html).not.toContain('≈¥—');
+    expect(html).not.toContain('≈¥');
+  });
+
+  it('fx 为 null 时页面没有 ≈¥、也没有折算口径短语，价格照常显示', () => {
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: COMPONENTS_DOC, status: 'ready' }));
+    expect(html).not.toContain('≈¥');
+    // 正文（textContent，不含 title 属性）里不该出现任何折算措辞：
+    // chip 的 title 永远写着「人民币为折算参考值」，那是口径声明，不是折算值
+    const { container } = render(h(ComponentsSection, { data: COMPONENTS_DOC, status: 'ready' }));
+    expect(container.textContent).not.toContain('≈¥');
+    expect(container.textContent).not.toContain('折算');
+    expect(container.textContent).toContain('$444.00');
+    expect(container.textContent).toContain('美国零售价 · USD');
+  });
+
+  it('面板提示带上折算口径短语（当天汇率挂日期）', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
+    expect(hint.textContent).toContain('折算按 1 USD = 6.67 CNY（2026-12-07）');
+    // 折算短语整串锁行：汇率、币种、日期不许被折行拆开
+    const nowrapTexts = Array.from(hint.querySelectorAll('span.whitespace-nowrap')).map((el) => el.textContent);
+    expect(nowrapTexts).toContain('· 折算按 1 USD = 6.67 CNY（2026-12-07）');
+    // 前导空格必须留在 nowrap 元素外面当断点（否则 390px 会把「更新」拆成「更 / 新」）
+    expect(nowrapTexts.every((text) => !text.startsWith(' '))).toBe(true);
+    expect(hint.textContent).toContain(' · 折算按 1 USD');
+  });
+
+  it('stale 汇率写「上一轮汇率」，不挂旧日期假装当日', () => {
+    const staleDoc = {
+      ...FX_DOC,
+      fx: { ...FX_DOC.fx, source: 'previous-snapshot', stale: true },
+    };
+    render(h(ComponentsSection, { data: staleDoc, status: 'ready' }));
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
+    expect(hint.textContent).toContain('折算按 1 USD = 6.67 CNY（上一轮汇率）');
+    expect(hint.textContent).not.toContain('2026-12-07');
+    // 折算值本身照常显示 —— 过期汇率仍然是同一个量级
+    expect(within(table()).getByText('≈¥18,002')).toBeTruthy();
+  });
+
+  it('兜底汇率写「≈ … （兜底值）」，措辞比任何正常来源都保守', () => {
+    const fallbackDoc = {
+      ...FX_DOC,
+      fx: { rate: 6.67, asOf: '2026-12-08', source: 'fallback', stale: true },
+    };
+    render(h(ComponentsSection, { data: fallbackDoc, status: 'ready' }));
+    const hint = screen.getByText(/PCPartPicker，每 12 小时更新/);
+    expect(hint.textContent).toContain('折算按 1 USD ≈ 6.67 CNY（兜底值）');
+  });
+
+  it('百万以上的脏价格用「万」压宽度（≈¥222.2万 而不是 ≈¥2,221,951）', () => {
+    // 真实快照里最贵的一条 SSD（整箱料号价）：333126.06 × 6.67 = 2221950.82
+    const dirtyDoc = {
+      ...FX_DOC,
+      categories: [
+        {
+          ...FX_DOC.categories[0],
+          items: [
+            {
+              id: 'ssd-dirty',
+              name: 'Mushkin Source HC',
+              url: '',
+              price: 333126.06,
+              prevPrice: 71639.99,
+              change: 3.6501,
+              rating: 4.5,
+              ratingCount: 8,
+              brand: 'Mushkin',
+              specs: { 尺寸: '2.5"' },
+            },
+          ],
+        },
+      ],
+    };
+    render(h(ComponentsSection, { data: dirtyDoc, status: 'ready' }));
+    // 桌面表格 + 手机卡片各一处，且都不出现长千分位串
+    expect(screen.getAllByText('≈¥222.2万')).toHaveLength(2);
+    expect(screen.queryByText('≈¥2,221,951')).toBeNull();
+    expect(screen.queryByText('≈¥2,223,291')).toBeNull();
+    const row = tableRow('Mushkin Source HC');
+    expect(row.textContent).toContain('$333,126.06');
+    // 涨跌仍然原样（+365.0%），没有被汇率乘过
+    expect(within(row).getByText(/\+365\.0%/)).toBeTruthy();
+  });
+
+  it('涨跌百分比不参与任何换算（change 是比率，与币种无关）', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const row = tableRow('Asus ROG Swift OLED PG27UCDM');
+    const changeCell = within(row).getByText(/\+16\.2%/);
+    expect(changeCell.textContent).not.toContain('≈');
+    expect(changeCell.textContent).not.toContain('¥');
+    // 加汇率前后涨跌文案逐字一致
+    const withFx = renderToStaticMarkup(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const withoutFx = renderToStaticMarkup(h(ComponentsSection, { data: { ...FX_DOC, fx: undefined }, status: 'ready' }));
+    expect(withFx).toContain('+16.2%');
+    expect(withoutFx).toContain('+16.2%');
+  });
+
+  it('芯片可见文字不变（窄屏挤不下），title 说清「折算参考值 ≠ 国内成交价」', () => {
+    render(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    const chip = screen.getByText('美国零售价 · USD', { selector: '.chip' });
+    expect(chip.textContent).toBe('美国零售价 · USD');
+    expect(chip.getAttribute('title')).toBe(
+      '价格为 PCPartPicker 美国零售最低价；人民币为按当日汇率折算的参考值，非国内成交价'
+    );
+    // 不能出现「国内价 / 京东价 / 淘宝价」这类让人误以为是国内成交价的字眼
+    const html = renderToStaticMarkup(h(ComponentsSection, { data: FX_DOC, status: 'ready' }));
+    expect(html).not.toContain('京东价');
+    expect(html).not.toContain('淘宝价');
+    expect(html).not.toContain('国内行情');
+  });
+});

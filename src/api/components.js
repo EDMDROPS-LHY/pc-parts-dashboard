@@ -182,6 +182,89 @@ export function formatBasisLabel(changeBasis) {
 }
 
 /**
+ * 人民币折算口径：可用来源的固定集合。
+ *
+ * 四个 id 与 scripts/lib/fx-rate.js 的产出严格同名，前端只用来决定提示文案的措辞，
+ * 不做任何换算判断 —— 换算永远只读 `rate`。
+ */
+// 与 scripts/lib/fx-rate.js:31 的 FX_SOURCE_IDS 保持同步：新增来源 id 时两处都要加，
+// 否则前端会静默落到 'unknown'（文案退化成挂日期的正常档，看不出这是新来源）
+const FX_SOURCE_IDS = ['er-api', 'frankfurter', 'previous-snapshot', 'fallback'];
+
+/**
+ * 汇率的显示精度：提示行写「1 USD = 6.67 CNY」，并且**参与乘法的就是这个 6.67**。
+ *
+ * 固定两位的理由和 formatCny 取整一致 —— 这一行讲的是量级，
+ * 把 6.674023 原样写进提示行只会让窄屏那行更长、更难读。
+ */
+const FX_LABEL_DECIMALS = 2;
+
+/**
+ * 归一化快照顶层的 `fx`（汇率块），不可用时整块返回 null。
+ *
+ * 为什么宁可直接丢掉、也不做「缺字段猜一个默认值」：
+ * 这个数字会被乘进页面上的每一个价格。rate 是 0 时整列价格会变成 ≈¥0，
+ * 是 NaN 时整列变成 ≈¥NaN —— 两种都是「看起来像坏了」的展示，
+ * 而完全没有折算次行反而最干净：用户只会看到美元价，不会看到错的人民币价。
+ *
+ * **返回的 `rate` 已经收敛到提示行写的那个数**（两位小数），不是快照里的原始精度。
+ * 这是「对外宣称的口径必须就是实际执行的口径」的强制要求：
+ * 提示行写 6.67、页面却按 6.674023 算，用户拿面板上的汇率手算会对不上
+ * （$2,699 × 6.674023 = 18,013，而面板写的是 6.67，手算只有 18,002）——
+ * 这和「表头写 7 天、行内写 4 天」是同一类自相矛盾，只是金额小一点。
+ * 少掉的 0.06% 精度换来「手算能对上」，值得。
+ *
+ * @param {unknown} rawFx 快照里的 `fx`（rate 是原始精度，由抓取侧保留）
+ * @returns {{rate: number, asOf: string|null, source: string, stale: boolean, label: string}|null}
+ */
+export function normalizeFx(rawFx) {
+  const raw = rawFx && typeof rawFx === 'object' && !Array.isArray(rawFx) ? rawFx : {};
+  const parsed = toNumber(raw.rate);
+  // 硬门槛之一：原始值必须是正数。0 会把所有价格乘成 0，负数会给出负价
+  if (parsed === null || parsed <= 0) return null;
+
+  // 收敛到两位小数，并让 rate 与文案里的数字**是同一个值**
+  const rateText = parsed.toFixed(FX_LABEL_DECIMALS);
+  const rate = Number(rateText);
+  // 取整之后必须再判一次：像 0.004 这样的合法正数会被 toFixed(2) 变成 "0.00"，
+  // 若直接拿去乘，整列价格又会变成 ≈¥0（契约要闭合，不能留这种口子）
+  if (!Number.isFinite(rate) || rate <= 0) return null;
+
+  const source = typeof raw.source === 'string' && raw.source.trim() ? raw.source.trim() : 'fallback';
+  const asOf = normalizeBasisDate(raw.asOf);
+  // 兜底来源本身就是「不知道当天汇率」，强制标记为 stale，避免文案出现「按兜底汇率折算（某日）」
+  const stale = raw.stale === true || source === 'fallback';
+  const known = FX_SOURCE_IDS.includes(source) ? source : 'unknown';
+
+  return {
+    rate,
+    asOf,
+    source: known,
+    stale,
+    // 口径短语与提示行完全同源：面板提示直接把 label 塞进 nowrap 的 span 里，
+    // 不再在组件里另写一套句子（否则改一处漏一处，两处说法迟早对不上）
+    label: buildFxLabel({ rateText, asOf, source: known, stale }),
+  };
+}
+
+/**
+ * 拼折算口径短语（不含前导「 · 」—— 分隔符与断点由展示层负责）。
+ *
+ * 三种措辞对应三种可信度，越不可信写得越保守：
+ * - 兜底常量：连上一轮快照都没有，写「≈」告诉用户这个数只是量级；
+ * - 上一轮汇率：有数但过期，明确写「上一轮汇率」，不挂一个旧日期假装是今天的；
+ * - 正常：主源 / 备源拿到的当天汇率，挂上接口返回的日期。
+ *
+ * @param {{rateText: string, asOf: string|null, source: string, stale: boolean}} props
+ * @returns {string} 例如 折算按 1 USD = 6.67 CNY（2026-12-07）
+ */
+function buildFxLabel({ rateText, asOf, source, stale }) {
+  if (source === 'fallback') return `折算按 1 USD ≈ ${rateText} CNY（兜底值）`;
+  if (stale) return `折算按 1 USD = ${rateText} CNY（上一轮汇率）`;
+  return `折算按 1 USD = ${rateText} CNY（${asOf || '汇率日期未知'}）`;
+}
+
+/**
  * 归一化单个商品：字段缺失一律降级为 null / 空值，由展示层决定占位符。
  * @param {unknown} raw
  * @returns {object|null}
@@ -353,6 +436,7 @@ export function sortComponentRows(rows, mode = DEFAULT_SORT) {
  * @param {{categoryKey?: string, brand?: string, query?: string, sort?: string}} [options]
  * @returns {{
  *   generatedAt: string, note: string, source: {name: string, url: string}, currency: string,
+ *   fx: {rate: number, asOf: string|null, source: string, stale: boolean, label: string}|null,
  *   changeBasis: {windowDays: number, usedDate: string|null, usedDays: number|null, method: string},
  *   categories: object[], activeCategory: object|null, specLabels: string[],
  *   brands: string[], rows: object[], sort: string, brand: string, query: string,
@@ -395,6 +479,8 @@ export function buildComponentView(doc, options = {}) {
       via: typeof source.source?.via === 'string' ? source.source.via : '',
     },
     currency: typeof source.source?.currency === 'string' ? source.source.currency : COMPONENTS_CURRENCY,
+    // 人民币折算口径：整块要么可用、要么是 null（null 时页面完全不显示折算，也不写「汇率不可用」）
+    fx: normalizeFx(source.fx),
     // 涨跌口径跟着数据走：表头 tooltip 与面板提示都读这里，前端不猜窗口天数
     changeBasis: normalizeChangeBasis(source.changeBasis),
     categories: categories.map((category) => ({

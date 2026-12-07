@@ -12,8 +12,10 @@ import {
   normalizeChangeBasis,
   normalizeComponentCategory,
   normalizeComponentItem,
+  normalizeFx,
   sortComponentRows,
 } from './components.js';
+import { formatCny } from '../utils/money.js';
 
 /**
  * 全品类配件数据层测试（src/api/components.js）。
@@ -334,6 +336,114 @@ describe('buildComponentView', () => {
       method: 'history',
     });
     expect(normalizeChangeBasis({ method: 'weird', windowDays: 'x' }).method).toBe('none');
+  });
+
+  it('透传折算汇率；快照没有 fx 时返回 null（页面因此不显示折算，也不报错）', () => {
+    expect(buildComponentView(DOC, {}).fx).toBeNull();
+    const withFx = buildComponentView(
+      {
+        ...DOC,
+        fx: { from: 'USD', to: 'CNY', rate: 6.674023, asOf: '2026-12-07', source: 'er-api', stale: false },
+      },
+      {}
+    );
+    expect(withFx.fx.rate).toBe(6.67);
+    expect(withFx.fx.label).toBe('折算按 1 USD = 6.67 CNY（2026-12-07）');
+    // fx 坏掉（rate 为 0）时整块为 null：折算消失，其余视图字段照常
+    expect(buildComponentView({ ...DOC, fx: { rate: 0 } }, {}).fx).toBeNull();
+    expect(buildComponentView({ ...DOC, fx: { rate: 0 } }, {}).rows).toHaveLength(3);
+  });
+
+  it('加不加汇率都不影响排序 / 筛选 / 计数（同一汇率下按美元排 = 按人民币排）', () => {
+    const base = buildComponentView(DOC, { categoryKey: 'monitor', sort: 'price-asc' });
+    const withFx = buildComponentView(
+      { ...DOC, fx: { rate: 6.674023, asOf: '2026-12-07', source: 'er-api' } },
+      { categoryKey: 'monitor', sort: 'price-asc' }
+    );
+    expect(withFx.rows.map((row) => row.id)).toEqual(base.rows.map((row) => row.id));
+    expect(withFx.quotedCount).toBe(base.quotedCount);
+    expect(withFx.totalRows).toBe(base.totalRows);
+  });
+});
+
+describe('normalizeFx（美元 → 人民币折算口径）', () => {
+  const RAW_FX = { from: 'USD', to: 'CNY', rate: 6.674023, asOf: '2026-12-07', source: 'er-api', stale: false };
+
+  it('合法值透传，并把 rate 收敛到提示行写的那两位小数', () => {
+    const fx = normalizeFx(RAW_FX);
+    expect(fx).toEqual({
+      // 6.674023 → 6.67：口径写的汇率必须就是参与乘法的汇率，否则用户手算对不上
+      rate: 6.67,
+      asOf: '2026-12-07',
+      source: 'er-api',
+      stale: false,
+      label: '折算按 1 USD = 6.67 CNY（2026-12-07）',
+    });
+    // 收敛到两位小数后，提示行与 rate 完全同源（不再是「文案 6.67 / 计算 6.674023」）
+    expect(String(fx.rate)).toBe('6.67');
+    expect(fx.label).toContain(`= ${fx.rate} CNY`);
+  });
+
+  it('口径同源：拿提示行里的汇率手算，与页面显示的折算值一致', () => {
+    const fx = normalizeFx(RAW_FX);
+    // 2699 × 6.67 = 18002.33 → ≈¥18,002（若仍用 6.674023 会显示 18,013，手算差 11 块）
+    expect(formatCny(2699, fx.rate)).toBe('≈¥18,002');
+    expect(fx.label).toContain('6.67');
+  });
+
+  it('汇率为 0 / 负数 / 非法值 → 整块 null（宁可完全不显示，也不拿 0 去乘）', () => {
+    [0, -6.67].forEach((rate) => {
+      expect(normalizeFx({ ...RAW_FX, rate })).toBeNull();
+    });
+    [null, undefined, 'abc', Number.NaN, Number.POSITIVE_INFINITY].forEach((rate) => {
+      expect(normalizeFx({ ...RAW_FX, rate })).toBeNull();
+    });
+  });
+
+  it('收敛到两位小数后为 0 的汇率同样视为不可用（0.004 → "0.00" → null）', () => {
+    // 原始值是合法正数，但取整成 0.00 后再拿去乘，整列会变成 ≈¥0
+    expect(normalizeFx({ ...RAW_FX, rate: 0.004 })).toBeNull();
+    expect(normalizeFx({ ...RAW_FX, rate: 0.005 }).rate).toBe(0.01);
+  });
+
+  it('数字字符串也接受（手工编辑过的 JSON 偶尔会写成 "6.67"）', () => {
+    expect(normalizeFx({ ...RAW_FX, rate: '6.67' }).rate).toBe(6.67);
+    // 空串不是数字：不能悄悄变成 0
+    expect(normalizeFx({ ...RAW_FX, rate: '' })).toBeNull();
+  });
+
+  it('fx 缺失 / 结构损坏 → null，不抛错', () => {
+    [null, undefined, {}, 'oops', []].forEach((input) => {
+      expect(normalizeFx(input)).toBeNull();
+    });
+  });
+
+  it('stale 透传：上一轮汇率写成「上一轮汇率」，不挂一个旧日期假装是当天汇率', () => {
+    const stale = normalizeFx({ ...RAW_FX, source: 'previous-snapshot', stale: true });
+    expect(stale.stale).toBe(true);
+    expect(stale.label).toBe('折算按 1 USD = 6.67 CNY（上一轮汇率）');
+    expect(stale.label).not.toContain('2026-12-07');
+  });
+
+  it('兜底值用「≈」并写明兜底，绝不写得像当日汇率', () => {
+    const fallback = normalizeFx({ rate: 6.67, asOf: '2026-12-08', source: 'fallback', stale: true });
+    expect(fallback.label).toBe('折算按 1 USD ≈ 6.67 CNY（兜底值）');
+    // 兜底来源天然不可信：即使快照里漏写 stale，也必须按 stale 处理
+    expect(normalizeFx({ rate: 6.67, source: 'fallback' }).stale).toBe(true);
+  });
+
+  it('日期缺失时提示行不出现「null」或空括号', () => {
+    const noDate = normalizeFx({ rate: 6.674023, source: 'frankfurter' });
+    expect(noDate.asOf).toBeNull();
+    expect(noDate.label).toBe('折算按 1 USD = 6.67 CNY（汇率日期未知）');
+    // 脏日期（2026/12/07）同样降级为 null，不让半截日期进提示行
+    expect(normalizeFx({ ...RAW_FX, asOf: '2026/12/07' }).asOf).toBeNull();
+  });
+
+  it('label 不带前导「 · 」与首尾空格（nowrap 只锁短语，分隔符由展示层负责）', () => {
+    const fx = normalizeFx(RAW_FX);
+    expect(fx.label).toBe(fx.label.trim());
+    expect(fx.label.startsWith('·')).toBe(false);
   });
 });
 

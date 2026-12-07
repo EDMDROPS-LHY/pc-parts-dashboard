@@ -16,6 +16,7 @@ import {
   mapSpecs,
   normalizeChangeBasis,
   normalizeHistory,
+  normalizeFxSnapshot,
   normalizeProduct,
   parseScriptArgs,
   rebuildCarriedOver,
@@ -338,6 +339,47 @@ describe('buildComponentsDoc', () => {
 
   it('空输入产出 categories: []（由调用方判定失败，不写盘）', () => {
     expect(buildComponentsDoc(null).categories).toEqual([]);
+  });
+
+  it('写入折算汇率块（fx）：rate 保留原始精度，asOf 归一成 UTC 日期', () => {
+    const doc = buildComponentsDoc([block], {
+      now: '2026-12-07T13:07:32.442Z',
+      fx: {
+        from: 'USD',
+        to: 'CNY',
+        rate: 6.674023,
+        asOf: '2026-12-07',
+        source: 'er-api',
+        stale: false,
+      },
+    });
+    expect(doc.fx).toEqual({
+      from: 'USD',
+      to: 'CNY',
+      rate: 6.674023,
+      asOf: '2026-12-07',
+      source: 'er-api',
+      stale: false,
+    });
+    // 不提前 round：前端算的时候才取整，数据层做不可逆截断会让排查无法复现
+    expect(doc.fx.rate).toBe(6.674023);
+  });
+
+  it('没有 fx 时整个字段不出现（老快照 / 示例数据天然是「无折算」形态）', () => {
+    expect('fx' in buildComponentsDoc([block])).toBe(false);
+  });
+
+  it('fx 非法（rate 为 0 / NaN / 缺失）时宁可整块不写，也不把错乘数落盘', () => {
+    [0, -1, Number.NaN, null, 'oops'].forEach((rate) => {
+      expect(normalizeFxSnapshot({ rate })).toBeNull();
+    });
+    expect('fx' in buildComponentsDoc([block], { fx: { rate: 0 } })).toBe(false);
+  });
+
+  it('fx 的 source 缺省时按兜底处理，stale 只认真正的 true', () => {
+    expect(normalizeFxSnapshot({ rate: 6.67 })).toMatchObject({ source: 'fallback', stale: false });
+    expect(normalizeFxSnapshot({ rate: 6.67, stale: 'true' }).stale).toBe(false);
+    expect(normalizeFxSnapshot({ rate: 6.67, asOf: '2026/12/07' }).asOf).toBeNull();
   });
 });
 
