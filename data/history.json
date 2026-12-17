@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-17T03:37:38.355Z",
+  "updatedAt": "2026-12-17T11:58:24.833Z",
   "indexPoints": [
     {
       "date": "2026-12-03",
@@ -215,17 +215,17 @@
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
-      "value": 113.75
+      "value": 114.17
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
-      "value": 115.51
+      "value": 115.43
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
-      "value": 105.8
+      "value": 105.22
     }
   ],
   "points": [
@@ -10873,9 +10873,9 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "arc-pro-b60",
-      "median": 212515,
+      "median": 193258,
       "currency": "JPY",
-      "perGb": 8854.7917
+      "perGb": 8052.4167
     },
     {
       "date": "2026-12-17",
@@ -10897,49 +10897,49 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr4-2666-32gb-server",
-      "median": 60140,
+      "median": 59935,
       "currency": "JPY",
-      "perGb": 1879.375
+      "perGb": 1872.9688
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr4-3200-16gb",
-      "median": 19800,
+      "median": 19600,
       "currency": "JPY",
-      "perGb": 1237.5
+      "perGb": 1225
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr4-3200-32gb",
-      "median": 58328,
+      "median": 57900,
       "currency": "JPY",
-      "perGb": 1822.75
+      "perGb": 1809.375
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr5-5600-32gb-server",
-      "median": 357664,
+      "median": 326552,
       "currency": "JPY",
-      "perGb": 11177
+      "perGb": 10204.75
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr5-5600-64gb-server",
-      "median": 606740,
+      "median": 628110,
       "currency": "JPY",
-      "perGb": 9480.3125
+      "perGb": 9814.2188
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "ddr5-6000-16gb",
-      "median": 49000,
+      "median": 46900,
       "currency": "JPY",
-      "perGb": 3062.5
+      "perGb": 2931.25
     },
     {
       "date": "2026-12-17",
@@ -10961,25 +10961,25 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-3080-10gb",
-      "median": 143221,
+      "median": 153171,
       "currency": "JPY",
-      "perGb": 14322.1
+      "perGb": 15317.1
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-3090",
-      "median": 436053,
+      "median": 440926,
       "currency": "JPY",
-      "perGb": 18168.875
+      "perGb": 18371.9167
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-4060",
-      "median": 92396,
+      "median": 94991,
       "currency": "JPY",
-      "perGb": 11549.5
+      "perGb": 11873.875
     },
     {
       "date": "2026-12-17",
@@ -11001,9 +11001,9 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-4070-ti-super",
-      "median": 339982,
+      "median": 338860,
       "currency": "JPY",
-      "perGb": 21248.875
+      "perGb": 21178.75
     },
     {
       "date": "2026-12-17",
@@ -11025,9 +11025,9 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5060",
-      "median": 88099,
+      "median": 90800,
       "currency": "JPY",
-      "perGb": 11012.375
+      "perGb": 11350
     },
     {
       "date": "2026-12-17",
@@ -11041,41 +11041,41 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5060-ti-8gb",
-      "median": 99400,
+      "median": 99200,
       "currency": "JPY",
-      "perGb": 12425
+      "perGb": 12400
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5070",
-      "median": 177000,
+      "median": 177551,
       "currency": "JPY",
-      "perGb": 14750
+      "perGb": 14795.9167
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5070-ti",
-      "median": 291925,
+      "median": 294425,
       "currency": "JPY",
-      "perGb": 18245.3125
+      "perGb": 18401.5625
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5080",
-      "median": 394000,
+      "median": 382652,
       "currency": "JPY",
-      "perGb": 24625
+      "perGb": 23915.75
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rtx-5090",
-      "median": 1436318,
+      "median": 1500000,
       "currency": "JPY",
-      "perGb": 44884.9375
+      "perGb": 46875
     },
     {
       "date": "2026-12-17",
@@ -11105,17 +11105,17 @@
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rx-9060-xt-16gb",
-      "median": 116300,
+      "median": 117800,
       "currency": "JPY",
-      "perGb": 7268.75
+      "perGb": 7362.5
     },
     {
       "date": "2026-12-17",
       "market": "amazon_jp",
       "id": "rx-9070-xt",
-      "median": 189800,
+      "median": 189900,
       "currency": "JPY",
-      "perGb": 11862.5
+      "perGb": 11868.75
     },
     {
       "date": "2026-12-17",
@@ -11137,17 +11137,17 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "ddr4-2666-16gb-server",
-      "median": 89,
+      "median": 90,
       "currency": "USD",
-      "perGb": 5.5625
+      "perGb": 5.625
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "ddr4-2666-32gb-server",
-      "median": 169,
+      "median": 165,
       "currency": "USD",
-      "perGb": 5.2813
+      "perGb": 5.1563
     },
     {
       "date": "2026-12-17",
@@ -11169,9 +11169,9 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "ddr5-5600-32gb-server",
-      "median": 1179,
+      "median": 1200,
       "currency": "USD",
-      "perGb": 36.8438
+      "perGb": 37.5
     },
     {
       "date": "2026-12-17",
@@ -11201,17 +11201,17 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-3060-12gb",
-      "median": 420,
+      "median": 442,
       "currency": "USD",
-      "perGb": 35
+      "perGb": 36.8333
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-3080-10gb",
-      "median": 560,
+      "median": 555,
       "currency": "USD",
-      "perGb": 56
+      "perGb": 55.5
     },
     {
       "date": "2026-12-17",
@@ -11233,25 +11233,25 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-4060-ti-16gb",
-      "median": 755,
+      "median": 750,
       "currency": "USD",
-      "perGb": 47.1875
+      "perGb": 46.875
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-4070",
-      "median": 770,
+      "median": 760,
       "currency": "USD",
-      "perGb": 64.1667
+      "perGb": 63.3333
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-4070-ti-super",
-      "median": 1200,
+      "median": 1170,
       "currency": "USD",
-      "perGb": 75
+      "perGb": 73.125
     },
     {
       "date": "2026-12-17",
@@ -11265,9 +11265,9 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-4090",
-      "median": 3520,
+      "median": 3555,
       "currency": "USD",
-      "perGb": 146.6667
+      "perGb": 148.125
     },
     {
       "date": "2026-12-17",
@@ -11289,41 +11289,41 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-5060-ti-8gb",
-      "median": 586,
+      "median": 595,
       "currency": "USD",
-      "perGb": 73.25
+      "perGb": 74.375
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-5070",
-      "median": 995,
+      "median": 997,
       "currency": "USD",
-      "perGb": 82.9167
+      "perGb": 83.0833
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-5070-ti",
-      "median": 1470,
+      "median": 1460,
       "currency": "USD",
-      "perGb": 91.875
+      "perGb": 91.25
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-5080",
-      "median": 2000,
+      "median": 1999,
       "currency": "USD",
-      "perGb": 125
+      "perGb": 124.9375
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rtx-5090",
-      "median": 7600,
+      "median": 7500,
       "currency": "USD",
-      "perGb": 237.5
+      "perGb": 234.375
     },
     {
       "date": "2026-12-17",
@@ -11345,25 +11345,25 @@
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rx-7900-xt",
-      "median": 970,
+      "median": 960,
       "currency": "USD",
-      "perGb": 48.5
+      "perGb": 48
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rx-7900-xtx",
-      "median": 1450,
+      "median": 1400,
       "currency": "USD",
-      "perGb": 60.4167
+      "perGb": 58.3333
     },
     {
       "date": "2026-12-17",
       "market": "ebay",
       "id": "rx-9060-xt-16gb",
-      "median": 745,
+      "median": 750,
       "currency": "USD",
-      "perGb": 46.5625
+      "perGb": 46.875
     },
     {
       "date": "2026-12-17",
@@ -11377,9 +11377,9 @@
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "arc-pro-b60",
-      "median": 5300,
+      "median": 5429,
       "currency": "CNY",
-      "perGb": 220.8333
+      "perGb": 226.2083
     },
     {
       "date": "2026-12-17",
@@ -11393,41 +11393,41 @@
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "ddr4-2666-16gb-server",
-      "median": 500,
+      "median": 480,
+      "currency": "CNY",
+      "perGb": 30
+    },
+    {
+      "date": "2026-12-17",
+      "market": "xianyu",
+      "id": "ddr4-2666-32gb-server",
+      "median": 1005,
+      "currency": "CNY",
+      "perGb": 31.4063
+    },
+    {
+      "date": "2026-12-17",
+      "market": "xianyu",
+      "id": "ddr4-3200-16gb",
+      "median": 438,
+      "currency": "CNY",
+      "perGb": 27.375
+    },
+    {
+      "date": "2026-12-17",
+      "market": "xianyu",
+      "id": "ddr4-3200-32gb",
+      "median": 1000,
       "currency": "CNY",
       "perGb": 31.25
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
-      "id": "ddr4-2666-32gb-server",
-      "median": 1080,
-      "currency": "CNY",
-      "perGb": 33.75
-    },
-    {
-      "date": "2026-12-17",
-      "market": "xianyu",
-      "id": "ddr4-3200-16gb",
-      "median": 463,
-      "currency": "CNY",
-      "perGb": 28.9375
-    },
-    {
-      "date": "2026-12-17",
-      "market": "xianyu",
-      "id": "ddr4-3200-32gb",
-      "median": 1014,
-      "currency": "CNY",
-      "perGb": 31.6875
-    },
-    {
-      "date": "2026-12-17",
-      "market": "xianyu",
       "id": "ddr5-5600-32gb-server",
-      "median": 6450,
+      "median": 6500,
       "currency": "CNY",
-      "perGb": 201.5625
+      "perGb": 203.125
     },
     {
       "date": "2026-12-17",
@@ -11441,121 +11441,121 @@
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "ddr5-6000-16gb",
-      "median": 1375,
+      "median": 1320,
       "currency": "CNY",
-      "perGb": 85.9375
+      "perGb": 82.5
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "ddr5-6000-32gb",
-      "median": 2900,
+      "median": 2950,
       "currency": "CNY",
-      "perGb": 90.625
+      "perGb": 92.1875
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-3060-12gb",
-      "median": 2100,
+      "median": 2050,
       "currency": "CNY",
-      "perGb": 175
+      "perGb": 170.8333
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-3080-10gb",
-      "median": 2688,
+      "median": 2658,
       "currency": "CNY",
-      "perGb": 268.8
+      "perGb": 265.8
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-3090",
-      "median": 9068,
+      "median": 9199,
       "currency": "CNY",
-      "perGb": 377.8333
+      "perGb": 383.2917
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4060",
-      "median": 2338,
+      "median": 2388,
       "currency": "CNY",
-      "perGb": 292.25
+      "perGb": 298.5
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4060-ti-16gb",
-      "median": 3988,
+      "median": 3890,
       "currency": "CNY",
-      "perGb": 249.25
+      "perGb": 243.125
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4070",
-      "median": 3750,
+      "median": 3800,
       "currency": "CNY",
-      "perGb": 312.5
+      "perGb": 316.6667
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4070-ti-super",
-      "median": 6397,
+      "median": 6325,
       "currency": "CNY",
-      "perGb": 399.8125
+      "perGb": 395.3125
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4080",
-      "median": 7750,
+      "median": 7613,
       "currency": "CNY",
-      "perGb": 484.375
+      "perGb": 475.8125
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-4090",
-      "median": 25600,
+      "median": 24800,
       "currency": "CNY",
-      "perGb": 1066.6667
+      "perGb": 1033.3333
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5060",
-      "median": 3099,
+      "median": 3028,
       "currency": "CNY",
-      "perGb": 387.375
+      "perGb": 378.5
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5060-ti-16gb",
-      "median": 5100,
+      "median": 4790,
       "currency": "CNY",
-      "perGb": 318.75
+      "perGb": 299.375
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5060-ti-8gb",
-      "median": 3759,
+      "median": 3625,
       "currency": "CNY",
-      "perGb": 469.875
+      "perGb": 453.125
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5070",
-      "median": 6275,
+      "median": 5999,
       "currency": "CNY",
-      "perGb": 522.9167
+      "perGb": 499.9167
     },
     {
       "date": "2026-12-17",
@@ -11569,17 +11569,17 @@
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5080",
-      "median": 14250,
+      "median": 12900,
       "currency": "CNY",
-      "perGb": 890.625
+      "perGb": 806.25
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rtx-5090",
-      "median": 50944,
+      "median": 52000,
       "currency": "CNY",
-      "perGb": 1592
+      "perGb": 1625
     },
     {
       "date": "2026-12-17",
@@ -11593,41 +11593,41 @@
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rx-7800-xt",
-      "median": 3288,
+      "median": 3350,
       "currency": "CNY",
-      "perGb": 205.5
+      "perGb": 209.375
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rx-7900-xt",
-      "median": 4360,
+      "median": 4400,
       "currency": "CNY",
-      "perGb": 218
+      "perGb": 220
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rx-7900-xtx",
-      "median": 6559,
+      "median": 6188,
       "currency": "CNY",
-      "perGb": 273.2917
+      "perGb": 257.8333
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rx-9060-xt-16gb",
-      "median": 3399,
+      "median": 3550,
       "currency": "CNY",
-      "perGb": 212.4375
+      "perGb": 221.875
     },
     {
       "date": "2026-12-17",
       "market": "xianyu",
       "id": "rx-9070-xt",
-      "median": 6003,
+      "median": 5999,
       "currency": "CNY",
-      "perGb": 375.1875
+      "perGb": 374.9375
     }
   ]
 }
