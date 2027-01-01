@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T05:19:06.431Z",
+  "generatedAt": "2027-01-01T19:25:46.825Z",
   "source": {
     "name": "PCPartPicker",
     "via": "api.sh",
@@ -41,7 +41,7 @@
       ],
       "total": 1431,
       "count": 200,
-      "fetchedAt": "2027-01-01T05:18:59.970Z",
+      "fetchedAt": "2027-01-01T19:25:45.413Z",
       "items": [
         {
           "id": "g94BD3",
@@ -2478,8 +2478,8 @@
           "url": "https://pcpartpicker.com/product/HqXJ7P/intel-core-i5-12600-33-ghz-6-core-processor-bx8071512600",
           "image": "https://cdna.pcpartpicker.com/static/forever/images/product/7a8133e4d1ab12830ce867e2958bbc2b.256p.jpg",
           "price": 280.56,
-          "prevPrice": 239.16,
-          "change": 0.1731,
+          "prevPrice": 280.56,
+          "change": 0,
           "prevDate": null,
           "changeBasisDays": 0.5,
           "suspect": false,
@@ -4247,7 +4247,7 @@
       ],
       "total": 5051,
       "count": 200,
-      "fetchedAt": "2027-01-01T05:19:01.276Z",
+      "fetchedAt": "2027-01-01T19:25:46.823Z",
       "items": [
         {
           "id": "XQgzK8",
@@ -8464,7 +8464,7 @@
       ],
       "total": 6545,
       "count": 200,
-      "fetchedAt": "2027-01-01T05:19:02.339Z",
+      "fetchedAt": "2027-01-01T19:25:45.400Z",
       "items": [
         {
           "id": "MwW9TW",
@@ -12681,7 +12681,7 @@
       ],
       "total": 3568,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:03.117Z",
+      "fetchedAt": "2027-01-01T19:25:45.466Z",
       "items": [
         {
           "id": "dbCZxr",
@@ -14786,7 +14786,7 @@
       ],
       "total": 6912,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:03.027Z",
+      "fetchedAt": "2027-01-01T19:25:45.473Z",
       "items": [
         {
           "id": "Y6Crxr",
@@ -16898,7 +16898,7 @@
       ],
       "total": 2990,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:04.436Z",
+      "fetchedAt": "2027-01-01T19:25:45.533Z",
       "items": [
         {
           "id": "84MTwP",
@@ -17731,8 +17731,8 @@
           "url": "https://pcpartpicker.com/product/dF3NnQ/cooler-master-hyper-212-2023-707-cfm-cpu-cooler-rr-s4kk-25sn-r1",
           "image": "https://cdna.pcpartpicker.com/static/forever/images/product/3019d492bb40655131e966a12433e19c.256p.jpg",
           "price": 21.38,
-          "prevPrice": 26.97,
-          "change": -0.2073,
+          "prevPrice": 21.38,
+          "change": 0,
           "prevDate": null,
           "changeBasisDays": 0.5,
           "suspect": false,
@@ -18941,7 +18941,7 @@
       ],
       "total": 5139,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:04.791Z",
+      "fetchedAt": "2027-01-01T19:25:46.124Z",
       "items": [
         {
           "id": "pGqBD3",
@@ -21058,7 +21058,7 @@
       ],
       "total": 4396,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:04.858Z",
+      "fetchedAt": "2027-01-01T19:25:46.130Z",
       "items": [
         {
           "id": "MwsKHx",
@@ -23148,7 +23148,7 @@
       ],
       "total": 2817,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:06.200Z",
+      "fetchedAt": "2027-01-01T19:25:46.172Z",
       "items": [
         {
           "id": "7RbwrH",
@@ -25261,7 +25261,7 @@
       ],
       "total": 2958,
       "count": 100,
-      "fetchedAt": "2027-01-01T05:19:06.429Z",
+      "fetchedAt": "2027-01-01T19:25:46.205Z",
       "items": [
         {
           "id": "tZL7YJ",
